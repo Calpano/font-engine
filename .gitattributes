@@ -1,0 +1,2 @@
+# byte for byte, as the tests expect
+font-engine/src/test/resources/fonts/** -text

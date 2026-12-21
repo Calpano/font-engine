@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.calpano.fontengine</groupId>
+    <artifactId>font-engine-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>font-engine-woff2</artifactId>
+  <name>font-engine-woff2</name>
+  <description>Reads WOFF2: Brotli and the transformed glyph tables. Apart, as its dictionary is large.</description>
+
+  <dependencies>
+    <!-- the font model and the reader of the unpacked font -->
+    <dependency>
+      <groupId>com.calpano.fontengine</groupId>
+      <artifactId>font-engine</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <!-- J2CL transpiles sources. It finds them in the usual jar, so that projects need no second dependency for them -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>sources-in-jar</id>
+            <phase>prepare-package</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+              <resources>
+                <resource><directory>src/main/java</directory></resource>
+                <resource>
+                  <directory>${project.basedir}/..</directory>
+                  <targetPath>META-INF</targetPath>
+                  <includes><include>LICENSE</include></includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- for IDEs -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>sources</id>
+            <goals><goal>jar-no-fork</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

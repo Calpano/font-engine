@@ -1,0 +1,107 @@
+package com.calpano.fontengine;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+import static com.google.common.truth.Truth.assertThat;
+import static com.google.common.truth.Truth.assertWithMessage;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** With small fonts; {@code tools/conformance} compares many more. */
+class FontTest {
+
+    private static byte[] file(String name) throws IOException {
+        return Files.readAllBytes(Path.of("src/test/resources/fonts", name));
+    }
+
+    private static Font font(String name) throws IOException {
+        return Font.parse(file(name));
+    }
+
+    @Test
+    void shapesAsHarfBuzzDoes() throws IOException {
+        int lines = 0;
+        for (String line : Files.readAllLines(Path.of("src/test/resources/fonts/expected.tsv"))) {
+            if (line.startsWith("#")) {
+                continue;
+            }
+            String[] f = line.split("\t");
+            Font font = font(f[0]);
+            font = f[1].equals("0") ? font : font.withAxes(Map.of("wght", Double.parseDouble(f[1])));
+            String got = font.shaper().withLanguage(f[2]).shape(f[3]).glyphs().stream()
+                    .map(g -> g.glyph() + "," + g.cluster() + "," + (int) g.advance() + "," + (int) g.dx() + "," + (int) g.dy())
+                    .collect(Collectors.joining(" "));
+            assertWithMessage(line).that(got).isEqualTo(f[4]);
+            lines++;
+        }
+        assertThat(lines).isEqualTo(28);
+    }
+
+    @Test
+    void woffIsTheSameFont() throws IOException {
+        Font ttf = font("variable.ttf");
+        Font woff = font("variable.woff");
+        assertThat(woff.axes()).isEqualTo(ttf.axes());
+        for (int glyph = 0; glyph < ttf.glyphCount(); glyph++) {
+            assertThat(woff.outline(glyph).commands()).isEqualTo(ttf.outline(glyph).commands());
+        }
+    }
+
+    @Test
+    void measuresWhatItDraws() throws IOException {
+        Font font = font("variable.ttf");
+        GlyphRun run = font.shape("mm");
+        assertThat(run.width(10)).isWithin(1e-9).of(2 * font.advance(font.glyph('m')) * 10 / font.unitsPerEm());
+        assertThat(run.path(10, 5, 20).bounds().bottom()).isLessThan(20.5);
+        assertThat(run.path(10, 5, 20).bounds().top()).isGreaterThan(10.0);
+        assertThat(font.shape("").glyphs()).isEmpty();
+        assertThat(font.shape(" ").path(10).commands()).isEmpty();
+    }
+
+    @Test
+    void axesAreClampedAndNotRelative() throws IOException {
+        Font font = font("variable.ttf");
+        Axis weight = font.axes().get(0);
+        Font bold = font.withAxes(Map.of("wght", 5000.0));
+        assertThat(bold.shape("mm").glyphs()).isEqualTo(font.withAxes(Map.of("wght", weight.max())).shape("mm").glyphs());
+        assertThat(bold.shape("mm").glyphs()).isNotEqualTo(font.shape("mm").glyphs());
+        assertThat(bold.withAxes(Map.of()).shape("mm").glyphs()).isEqualTo(font.shape("mm").glyphs());
+    }
+
+    @Test
+    void featuresCanBeTurnedOff() throws IOException {
+        Font font = font("variable.ttf");
+        assertThat(font.shaper().withFeature("kern", 0).shape("AV").width(1)).isGreaterThan(font.shape("AV").width(1));
+    }
+
+    /** Where it is cut or changed, it says so or works, but nothing else happens. */
+    @Test
+    void refusesBrokenFonts() throws IOException {
+        assertThrows(IllegalArgumentException.class, () -> Font.parse(new byte[0]));
+        assertThrows(IllegalArgumentException.class, () -> Font.parse("<html></html>".getBytes()));
+        for (String name : List.of("variable.ttf", "variable.woff", "postscript.otf")) {
+            byte[] good = file(name);
+            java.util.Random random = new java.util.Random(1);
+            for (int i = 0; i < 1500; i++) {
+                byte[] bad = i % 3 == 0 ? Arrays.copyOf(good, random.nextInt(good.length)) : good.clone();
+                for (int k = 0; k < 8 && bad.length > 0; k++) {
+                    bad[random.nextInt(bad.length)] = (byte) random.nextInt();
+                }
+                try {
+                    Font font = Font.parse(bad);
+                    font = font.axes().isEmpty() ? font : font.withAxes(Map.of("wght", 600.0));
+                    font.shape("AV fi x\u0323\u0301 Ți").path(10);
+                } catch (IllegalArgumentException expected) {
+                    assertThat(expected).hasMessageThat().isNotEmpty();
+                }
+            }
+        }
+    }
+}

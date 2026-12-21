@@ -1,0 +1,95 @@
+= font-engine
+:icons: font
+
+Reads fonts, shapes text with them, and gives the letters as outlines: in plain Java, which also compiles to JavaScript with link:https://github.com/google/j2cl[J2CL].
+It does not paint. It gives a `Path` of link:https://github.com/Calpano/vector-shapes[vector-shapes], for SVG or anything else that fills outlines.
+
+[[use]]
+== Use
+
+[source,java]
+----
+Font font = Font.parse(bytes);                       // TTF, OTF, WOFF
+Font other = Woff2.parse(bytes);                     // WOFF2, from font-engine-woff2
+Font bold = font.withAxes(Map.of("wght", 700.0));    // variable fonts
+
+GlyphRun run = bold.shaper().withLanguage("bg").withFeature("smcp", 1).shape("Щастие");
+double width = run.width(16);
+Path path = run.path(16, 10, 30);                    // size, x, baseline
+
+svg.addPath(p -> p.d(path));                         // an SvgRoot of vector-shapes-svg
+----
+
+.Good to know
+* Lengths of `Font` and `PlacedGlyph` are in units of the font, y upwards. Those of `GlyphRun.width` and `path` are at the font size, y downwards.
+* `GlyphRun` is both measured and drawn, so the two agree.
+* `PlacedGlyph.cluster` says which characters a glyph stands for.
+* `Font`, `Shaper` and `GlyphRun` are immutable.
+* Broken fonts give an `IllegalArgumentException`. Tables are read when needed, so it may come only when shaping or drawing.
+* Text drawn as outlines cannot be selected, searched or read aloud. Add a `title` or an invisible `text` where that matters.
+
+[[scope]]
+== What It Does
+
+The aim are the fonts of link:https://cloudeurope.eu[cloudeurope.eu]: those with all letters of the 24 official languages of the EU, in Latin, Greek and Cyrillic.
+
+Files:: TTF, OTF, TTC, WOFF and WOFF2.
+Outlines:: TrueType (`glyf`) and PostScript (`CFF`).
+Variable fonts:: all axes of TrueType outlines, with widths, kerning, marks and replaced glyphs.
+Shaping:: all lookups of `GSUB` and `GPOS`, by script and language; the old table `kern`; letters composed of marks, or taken apart, as the font needs it; and a place for marks in fonts that have none for them.
+
+.Not there yet
+* Arabic, Hebrew, Indic and other scripts that need more than the rules of the font, and text from right to left
+* `CFF2`, that is variable fonts with PostScript outlines, and `avar` version 2. No font of cloudeurope.eu has either
+* color fonts, vertical text, collections in WOFF2, automatic fractions with U+2044
+* hinting, which outlines for SVG do not need
+
+[[modules]]
+== Modules
+
+font-engine:: Everything but WOFF2. Depends on `vector-shapes-api`.
+font-engine-woff2:: WOFF2, apart because Brotli has a dictionary of 120 kB.
+font-engine-j2cl:: Checks the J2CL build. Built only with `-Pjs`.
+
+[source,console]
+----
+$ mvn install          # JVM build and tests
+$ mvn -Pjs verify      # also J2CL; needs node, downloads J2CL and Closure
+----
+
+`vector-shapes` is not on Maven Central yet. Run `mvn install` there first.
+
+[[tests]]
+== What the Tests Check
+
+The unit tests use two small fonts, and compare with what link:https://harfbuzz.github.io[HarfBuzz] says of them.
+They also damage the fonts at random, thousands of times: that must give an `IllegalArgumentException` or work.
+`showcase.test.js` compares the output of JavaScript with that of the JVM, byte by byte.
+
+.With all fonts of cloudeurope.eu, which has to be there with its pipeline run once; both need seconds
+[source,console]
+----
+$ tools/conformance/run.sh ../cloudeurope.eu /tmp/conformance       # needs uv
+$ tools/conformance/pairs.py ../cloudeurope.eu /tmp/pairs           # after mvn test-compile
+----
+
+run.sh:: Shapes texts in all 24 languages and random ones, with every TTF and OTF file, variable ones at four places on their axes.
+Glyphs, clusters, positions and outlines have to be those of HarfBuzz.
+As of 2026-12-21, 63 of 440,148 comparisons differ, by one or two units of the font, in the places of marks in variable fonts. Up to two units pass as rounding.
+pairs.py:: Compares each glyph of the 449 WOFF2 files with the TTF or OTF file it was made of. All 2.95 million are the same.
+
+[[generated]]
+== Generated Sources
+
+tools/gen-unicode.py:: `UnicodeData`, from Python's Unicode data
+tools/gen-brotli.py:: `BrotliData`, from the sources of Google's Brotli
+tools/gen-fixtures.py:: the fonts of the unit tests, and what HarfBuzz says of them
+
+[[license]]
+== License
+
+link:LICENSE[MIT License], copyright (c) 2026 Max Völkel.
+
+.Parts of others
+* Brotli's dictionary and tables: MIT License, copyright (c) the Brotli Authors, in the jar as `META-INF/LICENSE-brotli`.
+* The fonts in `font-engine/src/test/resources/fonts` are cut from Brygada 1918 and Open Runde: SIL Open Font License, next to them. They are only for the tests.
