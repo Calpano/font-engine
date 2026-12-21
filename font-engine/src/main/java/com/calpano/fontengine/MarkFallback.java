@@ -101,6 +101,12 @@ final class MarkFallback {
             return;
         }
         Glyph letter = line.get(base);
+        if (letter.id >= font.glyphCount()) {
+            for (Glyph g : line.subList(base + 1, end)) {
+                g.advance = g.category == Unicode.NONSPACING_MARK ? 0 : g.advance;
+            }
+            return;
+        }
         Box whole = Box.of(font, letter.id);
         whole.top += (int) letter.dy;
         whole.left = 0;

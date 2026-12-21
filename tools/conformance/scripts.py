@@ -13,6 +13,16 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '..
 TAGS = {'Laoo': 'lao ', 'Yiii': 'yi  ', 'Nkoo': 'nko ', 'Vaii': 'vai ', 'Hira': 'kana', 'Zmth': 'math'}
 
 
+def face(path):
+    """A font; of a collection, the one with the number after a hash sign."""
+    path, _, n = path.partition('#'); return hb.Face(hb.Blob.from_file_path(path), int(n or 0))
+
+
+def fonts(folders):
+    paths = sorted(p for d in folders for e in ('ttf', 'otf', 'ttc') for p in glob.glob(d + '/**/*.' + e, recursive=True))
+    return [q for p in paths for q in ([f'{p}#{n}' for n in range(int.from_bytes(open(p, 'rb').read(12)[8:], 'big'))] if p.endswith('.ttc') else [p])]
+
+
 def segment(text, options):
     b = hb.Buffer(); b.add_str(text); b.flags = hb.BufferFlags.BOT
     if options.get('direction'): b.direction = options['direction']
@@ -30,20 +40,20 @@ def own_tests(folder):
             if not line or line[0] in '#@' or line.count(';') < 3: continue
             font, args, codes, _ = line.split(';', 3); options = {}; skip = None
             for name, _, value in [(m[1], 0, (m[2] or '').strip('"')) for m in re.finditer(r'--?([a-z][\w-]*)(?:[= ]("[^"]*"|[^-\s]\S*))?', args)]:
-                if name in ('direction', 'script', 'language', 'variations'): options[name] = value
+                if name in ('direction', 'script', 'language', 'variations', 'face-index'): options[name] = value
                 elif name == 'features' and re.fullmatch(r'([+-]?\w{4}(=\d+)?,?)+', value): options['features'] = ','.join(f[1:5] + '=0' if f[0] == '-' else (f.lstrip('+') if '=' in f else f.lstrip('+') + '=1') for f in value.split(',') if f)
-                elif name in ('no-glyph-names', 'ned', 'font-funcs', 'shaper', 'shapers', 'no-positions', 'no-clusters', 'bot', 'eot', 'show-extents', 'show-flags', 'remove-default-ignorables', 'single-par', 'unsafe-to-concat', 'font-size', 'font-ppem'): pass
+                elif name in ('no-glyph-names', 'ned', 'font-funcs', 'shaper', 'shapers', 'no-positions', 'no-clusters', 'bot', 'eot', 'show-extents', 'show-flags', 'remove-default-ignorables', 'single-par', 'unsafe-to-concat', 'font-size', 'font-ppem', 'font-ptem'): pass
                 else: skip = name
+                if name == 'font-ptem': skip = 'other sizes'
             if options.get('direction') in ('ttb', 't'): options['direction'] = 'ttb'
             if options.get('direction') in ('btt', 'b'): skip = 'from bottom to top'
             if options.get('direction') in ('l', 'r'): options['direction'] += 'tr' if options['direction'] == 'l' else 'tl'
             path = os.path.normpath(os.path.join(os.path.dirname(file), font.split('@')[0]))
-            if os.path.basename(file) == 'macos.tests': skip = 'fonts of macOS'
+            if path.endswith('.ttc'): path += '#' + options.pop('face-index', '0')
             if options.get('script') == 'Qaag': skip = 'Zawgyi'
-            if not skip and not os.path.exists(path): skip = 'no font'
-            tables = set() if skip else set(hb.Face(hb.Blob.from_file_path(path)).table_tags)
-            if not skip and {'morx', 'mort', 'kerx', 'trak'} & tables: skip = 'rules in tables of Apple'
-            if not skip and not {'glyf', 'CFF ', 'CFF2'} & tables: skip = 'no outlines'
+            if not skip and not os.path.exists(path.partition('#')[0]): skip = 'no font'
+            tables = set() if skip else set(face(path).table_tags)
+            if not skip and not {'glyf', 'CFF ', 'CFF2', 'sbix'} & tables: skip = 'no outlines'
             if skip: left[skip] += 1; continue
             text = ''.join(chr(int(u, 16)) for u in re.findall(r'[Uu]?\+?([0-9A-Fa-f]+)', codes))
             if any(0xD800 <= ord(c) < 0xE000 for c in text) or not text or '\n' in text or '\t' in text or '\r' in text: left['text'] += 1; continue
@@ -56,14 +66,24 @@ def script_of(c):
     b = hb.Buffer(); b.add_str(c); b.guess_segment_properties(); return b.script or 'Zyyy'
 
 
+def emoji(rnd):
+    """A picture, or a sequence that makes one: a flag, a key, a family, or people with a color of skin, a gender or a job."""
+    skin = lambda: rnd.choice(['', chr(rnd.randint(0x1F3FB, 0x1F3FF))]); person = lambda: rnd.choice('👨👩🧑') + skin()
+    return rnd.choice([
+        lambda: ''.join(chr(0x1F1E6 + ord(c) - 65) for c in rnd.choice(['DE', 'FR', 'EU', 'JP', 'US', 'UN', 'XX', 'D', 'BRD'])), lambda: rnd.choice('0123456789#*') + rnd.choice(['\ufe0f\u20e3', '\u20e3', '']),
+        lambda: '\u200d'.join(rnd.choice('👨👩👧👦') for _ in range(rnd.randint(2, 4))), lambda: person() + '\u200d' + rnd.choice(['💻', '🚀', '⚕\ufe0f', '🌾', '🦰', '🍳', '✈\ufe0f']),
+        lambda: rnd.choice('🏃🏊👮🤷🧜') + skin() + rnd.choice(['', '\u200d♀\ufe0f', '\u200d♂\ufe0f', '\u200d♀']), lambda: person() + rnd.choice(['\u200d❤\ufe0f\u200d', '\u200d🤝\u200d', '\u200d❤\ufe0f\u200d💋\u200d']) + person(),
+        lambda: rnd.choice(['🏳\ufe0f\u200d🌈', '🏴\u200d☠\ufe0f', '🏴\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f', '👁\ufe0f\u200d🗨\ufe0f', '🐕\u200d🦺', '❤\ufe0f\u200d🔥']), lambda: chr(rnd.randint(0x1F600, 0x1F64F)), lambda: rnd.choice(['❤', '❤\ufe0f', '❤\ufe0e', '👍' + skin(), 'a', ' '])])()
+
+
 def random_texts(path, rnd, count):
-    font = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
-    if {'morx', 'mort', 'kerx'} & set(font.face.table_tags): return []
+    font = hb.Font(face(path))
     by = collections.defaultdict(list)
     for c in sorted(font.face.unicodes):
         if not 0xD800 <= c < 0xE000: by[script_of(chr(c))].append(chr(c))
     marks = [c for c in by.get('Zinh', [])]; common = [c for c in by.get('Zyyy', []) if c > ' ']
     rows = []
+    if 0x1F600 in font.face.unicodes: rows = [(''.join(emoji(rnd) for _ in range(rnd.randint(1, 3))), {}, 'random emoji') for _ in range(5 * count)]
     for script, own in by.items():
         if script in ('Zyyy', 'Zinh', 'Zzzz') or len(own) < 3: continue
         for _ in range(count):
@@ -95,7 +115,7 @@ def check(job):
     out, path, axes, rows = job; name = os.path.basename(path) + (' ' + axes if axes else ''); bad = []
     lines = open(out, encoding='utf8').read().split('\n')
     if any(l.startswith('ERROR') for l in lines): return [(name, 'error', rows[0][2], [l for l in lines if l.startswith('ERROR')][0], '', '')], len(rows)
-    font = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
+    font = hb.Font(face(path))
     if axes: font.set_variations({a[:4]: float(a[5:]) for a in axes.split(',')})
     for (text, options, test), line in zip(rows, lines):
         b = segment(text, options)
@@ -118,10 +138,11 @@ if __name__ == '__main__':
     start = time.time(); work = os.path.abspath(sys.argv[1]); os.makedirs(work, exist_ok=True)
     jobs = [(p, v, r) for (p, v), r in own_tests(sys.argv[2]).items()]
     rnd = random.Random(int(os.environ.get('SEED', 3))); count = int(os.environ.get('COUNT', 60))
-    for path in sorted(p for d in sys.argv[3:] for e in ('ttf', 'otf') for p in glob.glob(d + '/**/*.' + e, recursive=True)):
+    for path in fonts(sys.argv[3:]):
+        if os.environ.get('APPLE') and not {'morx', 'mort', 'kerx', 'trak', 'kern'} & set(face(path).table_tags): continue
         rows = random_texts(path, rnd, count)
         if os.environ.get('VERTICAL'): rows = [(t, {**o, 'direction': 'ttb'}, n) for t, o, n in rows]
-        if rows: jobs.append((path, os.environ.get('VERTICAL') and hb.Face(hb.Blob.from_file_path(path)).axis_infos and ','.join(f'{a.tag}={round(rnd.uniform(a.min_value, a.max_value), 1)}' for a in hb.Face(hb.Blob.from_file_path(path)).axis_infos) or '', rows))
+        if rows: jobs.append((path, os.environ.get('VERTICAL') and face(path).axis_infos and ','.join(f'{a.tag}={round(rnd.uniform(a.min_value, a.max_value), 1)}' for a in face(path).axis_infos) or '', rows))
     todo = []; lines = []
     for n, (path, axes, rows) in enumerate(jobs):
         out = f'{work}/{n}.txt'; clean = ','.join(a.strip() for a in axes.split(','))

@@ -11,6 +11,8 @@ All notable changes to font-engine.
 * Text from right to left, and lines that mix directions and scripts. `Shaper.withDirection` sets the direction of the line.
 * Vertical text, for Chinese, Japanese and Korean: `Shaper.withVertical`, `PlacedGlyph.turned`, and `GlyphRun.places`. Smaller fonts keep what it needs.
 * Language names of OpenType for all of ISO 639-1, and for Chinese by script and place.
+* Apple's tables for shaping: `morx`, `mort`, `kerx`, `ankr`, `feat`, `ltag`, `trak`, and all forms of `kern`. Fonts of macOS that have no others are shaped as HarfBuzz does, and Apple Color Emoji joins flags, families and skin colors.
+* Smaller fonts of fonts with Apple's tables keep these, and the numbers of their glyphs.
 * Fractions with U+2044, and the table `kern` with classes.
 * Outlines of glyphs and of whole lines as a `Path` of vector-shapes, from TrueType and PostScript fonts.
 * Variable fonts, by `Font.withAxes`. `Font.axisValues` says what was set.
@@ -28,6 +30,7 @@ All notable changes to font-engine.
 * Smaller fonts also keep what shaping puts in the place of their characters: mirrored brackets, forms and parts of letters, and the dotted circle for marks without a letter.
 
 === Fixed
+* `Font.descent()` was positive for fonts that have it so by mistake, and the lines of these fonts were placed wrongly in vertical text.
 * Marks were off by a unit, or more, in fonts without rules for them: the box of a glyph was rounded in another way, and points without a line were left out.
 * Fonts in which all glyphs are empty were refused.
 * Smaller fonts could not be made of fonts whose rules lead to very many others, such as Noto Nastaliq Urdu.

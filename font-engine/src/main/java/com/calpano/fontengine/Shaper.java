@@ -76,13 +76,12 @@ public final class Shaper {
      * right, also those of Arabic and Hebrew, or from top to bottom. Where the script changes, the rules of the next one start.
      */
     public GlyphRun shape(String text) {
-        List<String> languages = Languages.tags(language);
         List<int[]> order = new ArrayList<>();
         List<ShapedRun> lines = new ArrayList<>();
         for (Piece piece : pieces(text)) {
             boolean leftwards = (piece.level & 1) == 1;
             ShapedRun run = new ShapedRun(font, piece.script,
-                    piece.upright ? ShapedRun.Way.DOWN : leftwards ? ShapedRun.Way.LEFT : ShapedRun.Way.RIGHT, languages, features);
+                    piece.upright ? ShapedRun.Way.DOWN : leftwards ? ShapedRun.Way.LEFT : ShapedRun.Way.RIGHT, language, features);
             run.shape(text, piece.start, piece.end);
             if (piece.upright && leftwards) {
                 Vertical.reverse(run.line);
@@ -115,7 +114,7 @@ public final class Shaper {
     List<Piece> pieces(String text) {
         int[] levels = Bidi.levels(text, direction == Direction.BY_TEXT ? -1 : direction == Direction.LEFT_TO_RIGHT ? 0 : 1);
         Script[] scripts = scripts(text);
-        boolean[] upright = vertical ? Vertical.upright(font, text, scripts, Languages.tags(language)) : new boolean[text.length()];
+        boolean[] upright = vertical ? Vertical.upright(font, text, scripts, language) : new boolean[text.length()];
         List<Piece> pieces = new ArrayList<>();
         int start = 0;
         for (int i = 1; i <= text.length(); i++) {

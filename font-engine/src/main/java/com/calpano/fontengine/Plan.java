@@ -226,6 +226,12 @@ final class Plan {
         return s == null || s.bits == 0 ? 0 : 1 << s.shift;
     }
 
+    /** Whether the font has the feature to move glyphs, and it is on. */
+    boolean moves(String tag) {
+        Setting s = settings.get(tag);
+        return s != null && s.bits != 0 && s.position >= 0;
+    }
+
     /** Whether the feature is wanted, but not in the font. */
     boolean lacks(String tag) {
         Setting s = settings.get(tag);

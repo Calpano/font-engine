@@ -6,7 +6,7 @@ each with the text around it, and they are put into the order that is seen here.
 """
 import collections, glob, itertools, os, random, subprocess, sys, time
 import uharfbuzz as hb
-from scripts import ROOT, TAGS, script_of
+from scripts import ROOT, TAGS, face, fonts, script_of
 
 SCRIPTS = {v: k for k, v in TAGS.items() if k != 'Hira'}
 
@@ -37,9 +37,9 @@ def shaped(font, text, language, pieces, middle):
 
 if __name__ == '__main__':
     start = time.time(); work = os.path.abspath(sys.argv[1]); os.makedirs(work, exist_ok=True); rnd = random.Random(5); jobs = []
-    for path in sorted(p for d in sys.argv[2:] for e in ('ttf', 'otf') for p in glob.glob(d + '/**/*.' + e, recursive=True)):
-        font = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
-        if {'morx', 'mort', 'kerx'} & set(font.face.table_tags) or 'head' not in font.face.table_tags: continue
+    for path in fonts(sys.argv[2:]):
+        font = hb.Font(face(path))
+        if 'head' not in font.face.table_tags: continue
         by = collections.defaultdict(list)
         for c in font.face.unicodes:
             if 0x20 <= c < 0xD800 and c not in (0x7F, 0x85, 0x2028, 0x2029) or c >= 0xE000: by[script_of(chr(c))].append(chr(c))
@@ -53,7 +53,7 @@ if __name__ == '__main__':
     subprocess.run(['java', '-Xmx6g', '-cp', cp, 'com.calpano.fontengine.Dump', work + '/jobs.tsv'], check=True)
     bad = total = parts = 0
     for out, path, rows in jobs:
-        font = hb.Font(hb.Face(hb.Blob.from_file_path(path)))
+        font = hb.Font(face(path))
         for (language, text, way), line in zip(rows, open(out, encoding='utf8').read().split('\n')):
             total += 1; pieces, _, got = line.partition('\t'); parts += pieces.count(';')
             extents = font.get_font_extents('ltr')

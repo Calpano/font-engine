@@ -1,11 +1,12 @@
 package com.calpano.fontengine;
 
-/** The glyphs that stay in a smaller font. Once all are in, they are numbered anew, in the same order. */
+/** The glyphs that stay in a smaller font. Once all are in, they are numbered anew, in the same order, or keep their numbers. */
 final class GlyphSet {
 
     private final boolean[] in;
     private int count;
     private int[] now;
+    private boolean keeps;
 
     GlyphSet(int glyphs) {
         in = new boolean[glyphs];
@@ -55,13 +56,31 @@ final class GlyphSet {
         return all;
     }
 
+    /** Gives all glyphs the numbers they have had. To be called once all are in. */
+    void keepNumbers() {
+        keeps = true;
+        now = null;
+    }
+
+    /** For each glyph of the smaller font its old number, or -1 if it is only there so that others keep theirs. */
+    int[] slots() {
+        if (!keeps) {
+            return all();
+        }
+        int[] slots = new int[in.length];
+        for (int i = 0; i < in.length; i++) {
+            slots[i] = in[i] ? i : -1;
+        }
+        return slots;
+    }
+
     /** The new number of a glyph; 0 if it is not in the set. */
     int now(int glyph) {
         if (now == null) {
             now = new int[in.length];
             int n = 0;
             for (int i = 0; i < in.length; i++) {
-                now[i] = in[i] ? n++ : 0;
+                now[i] = keeps ? i : in[i] ? n++ : 0;
             }
         }
         return has(glyph) ? now[glyph] : 0;

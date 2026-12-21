@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -33,25 +34,57 @@ class ScriptsTest {
         return Files.readAllLines(FONTS.resolve(name)).stream().filter(l -> !l.startsWith("#")).toList();
     }
 
+    /** What HarfBuzz says, in fonts with the tables of OpenType, and with those of Apple. */
+    private static List<String> expected() throws IOException {
+        List<String> all = new ArrayList<>(lines("expected-scripts.tsv"));
+        all.addAll(lines("expected-apple.tsv"));
+        return all;
+    }
+
+    /** Sets what a line of the expected results asks for: the language, and perhaps vertical text or a feature. */
+    private static Shaper shaper(Font font, String[] fields) {
+        Shaper shaper = font.shaper().withLanguage(fields[1]);
+        if (fields.length <= 4) {
+            return shaper;
+        }
+        return fields[4].equals("ttb") ? shaper.withVertical(true) : shaper.withFeature(fields[4].substring(1), fields[4].startsWith("+") ? 1 : 0);
+    }
+
     @Test
     void shapesAsHarfBuzzDoes() throws IOException {
-        List<String> lines = lines("expected-scripts.tsv");
+        List<String> lines = expected();
         for (String line : lines) {
             String[] f = line.split("\t");
-            assertWithMessage(line).that(glyphs(font(f[0]).shaper().withLanguage(f[1]).withVertical(f.length > 4).shape(f[2]))).isEqualTo(f[3]);
+            assertWithMessage(line).that(glyphs(shaper(font(f[0]), f).shape(f[2]))).isEqualTo(f[3]);
         }
-        assertThat(lines).hasSize(28);
+        assertThat(lines).hasSize(54);
     }
 
     @Test
     void smallerFontsShapeTheSame() throws IOException {
-        for (String line : lines("expected-scripts.tsv")) {
+        for (String line : expected()) {
             String[] f = line.split("\t");
             Font whole = font(f[0]);
-            Font part = Font.parse(whole.subsetter().withText(f[2]).toBytes());
-            GlyphRun want = whole.shaper().withLanguage(f[1]).withVertical(f.length > 4).shape(f[2]);
-            GlyphRun got = part.shaper().withLanguage(f[1]).withVertical(f.length > 4).shape(f[2]);
+            Font part = Font.parse((f[0].startsWith("apple") ? whole.subsetter().withAllFeatures() : whole.subsetter()).withText(f[2]).toBytes());
+            GlyphRun want = shaper(whole, f).shape(f[2]);
+            GlyphRun got = shaper(part, f).shape(f[2]);
             assertWithMessage(line).that(got.path(1000).toString()).isEqualTo(want.path(1000).toString());
+        }
+    }
+
+    /** Apple's tables are kept as they are, and so are the numbers of the glyphs, but not what cannot be reached. */
+    @Test
+    void smallerFontsKeepTablesOfApple() throws IOException {
+        for (String name : List.of("apple.ttf", "apple-old.ttf")) {
+            Font whole = font(name);
+            Font part = Font.parse(whole.subsetter().withText("abc").toBytes());
+            assertThat(part.glyphCount()).isEqualTo(whole.glyphCount());
+            int joined = whole.shape("abc").glyphs().get(0).glyph();
+            assertThat(part.shape("abc").glyphs()).hasSize(1);
+            assertThat(part.outline(joined).toString()).isEqualTo(whole.outline(joined).toString());
+            int other = whole.glyph('g');
+            assertThat(whole.outline(other).toString()).isNotEmpty();
+            assertThat(part.outline(other).toString()).isEmpty();
         }
     }
 
@@ -117,8 +150,7 @@ class ScriptsTest {
     @Test
     void refusesBrokenFonts() throws IOException {
         java.util.Random random = new java.util.Random(2);
-        List<String> lines = lines("expected-scripts.tsv");
-        for (String line : lines) {
+        for (String line : expected()) {
             String[] f = line.split("\t");
             byte[] good = Files.readAllBytes(FONTS.resolve(f[0]));
             for (int i = 0; i < 250; i++) {

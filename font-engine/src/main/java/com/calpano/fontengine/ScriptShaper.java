@@ -22,6 +22,15 @@ class ScriptShaper {
         KEPT, BEFORE_POSITIONING, AFTER_POSITIONING
     }
 
+    /** For fonts that have all that is special about the script in Apple's tables: then nothing else is done. */
+    static final class ByFont extends ScriptShaper {
+
+        @Override
+        MarkWidth markWidth() {
+            return MarkWidth.KEPT;
+        }
+    }
+
     /** The one for a script, by what the font calls the rules it has for it, or null if it has none. */
     static ScriptShaper of(Script script, String rules) {
         if (script == null) {

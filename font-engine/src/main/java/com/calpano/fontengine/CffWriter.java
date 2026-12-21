@@ -25,6 +25,7 @@ final class CffWriter {
 
     private final Bytes in;
     private final boolean two;
+    /** As {@link GlyphSet#slots}. */
     private final int[] all;
     private final Cff cff;
     private final Cff.Uses uses;
@@ -43,9 +44,9 @@ final class CffWriter {
     CffWriter(Bytes in, Cff cff, GlyphSet glyphs) {
         this.in = in;
         this.cff = cff;
-        all = glyphs.all();
+        all = glyphs.slots();
         two = in.u8(0) == 2;
-        uses = cff.uses(all);
+        uses = cff.uses(glyphs.all());
         if (two) {
             int end = in.u8(2) + in.u16(3);
             start = null;
@@ -260,7 +261,7 @@ final class CffWriter {
         List<Bytes> programs = new ArrayList<>();
         Cff.Index old = new Cff.Index(in, find(top, CHAR_STRINGS).get(0), two);
         for (int glyph : all) {
-            programs.add(old.get(glyph));
+            programs.add(glyph < 0 ? new Bytes(two ? new byte[0] : new byte[]{14}) : old.get(glyph));
         }
         out.copy(index(programs, two));
         if (fonts) {
@@ -306,7 +307,7 @@ final class CffWriter {
     private void select(Block out) {
         List<int[]> ranges = new ArrayList<>();
         for (int i = 0; i < all.length; i++) {
-            int font = cff.fontOf(all[i]);
+            int font = cff.fontOf(Math.max(0, all[i]));
             if (ranges.isEmpty() || ranges.get(ranges.size() - 1)[1] != font) {
                 ranges.add(new int[]{i, font});
             }
@@ -323,7 +324,8 @@ final class CffWriter {
         List<Integer> place = find(top, CHARSET);
         int at = place.isEmpty() ? 0 : place.get(0);
         Block b = new Block().u8(0);
-        for (int glyph : all) {
+        for (int i = 0; i < all.length; i++) {
+            int glyph = all[i] < 0 ? i : all[i];
             if (glyph != 0) {
                 int name = at <= 2 ? glyph : name(in.from(at), glyph);
                 b.u16(numbered ? name : string(name));

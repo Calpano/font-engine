@@ -54,13 +54,14 @@ byte[] ttfOrOtf = font.subsetter().withText("Only these letters").withFeature("s
 [[scope]]
 == What It Does
 
-It shapes text in all scripts of Unicode for which a font has rules of OpenType, as HarfBuzz does.
+It shapes text in all scripts of Unicode for which a font has rules, of OpenType or of Apple, as HarfBuzz does.
 The first aim was to serve the fonts of link:https://cloudeurope.eu[cloudeurope.eu]: those with all letters of the 24 official languages of the EU, in Latin, Greek and Cyrillic.
 
 Files:: TTF, OTF, TTC, WOFF and WOFF2.
 Outlines:: TrueType (`glyf`) and PostScript (`CFF`, `CFF2`).
 Variable fonts:: all axes, with widths, kerning, marks and replaced glyphs.
 Shaping:: all lookups of `GSUB` and `GPOS`, by script and language; the old table `kern`; fractions with U+2044; letters composed of marks, or taken apart, as the font needs it; and a place for marks in fonts that have none for them.
+Apple's tables:: `morx`, `mort`, `kerx`, `ankr`, `feat`, `ltag`, `trak`, and `kern` in Apple's form. Many fonts of macOS have their rules only there, such as those for Indian scripts, and Apple Color Emoji, which joins flags, families and skin colors by them.
 Scripts:: Latin, Greek, Cyrillic, Georgian, Armenian, Ethiopic, Chinese, Japanese and others that need nothing more than the rules of the font;
 Arabic, Syriac and others whose letters join; Hebrew; Thai and Lao; Korean, also from single letters;
 Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu; Khmer; Myanmar;
@@ -68,10 +69,11 @@ and about 80 more, such as Sinhala, Tibetan, Javanese and Mongolian, by the rule
 Direction:: text from right to left, and lines that mix both directions, by link:https://www.unicode.org/reports/tr9/[UAX #9]; and lines that mix scripts.
 Vertical text:: with the feature `vert`, the tables `vhea`, `vmtx`, `VORG` and `VVAR`, and turned glyphs. Eight columns in different scripts were compared with Chrome's, and are within a pixel of them.
 Color fonts:: glyphs painted by the table `COLR`, versions 0 and 1, with palettes, gradients, transformations, blending and variations; glyphs that are SVG (`SVG`); and those that are pictures (`sbix`, `CBDT`), such as Apple Color Emoji.
-Smaller fonts:: outlines, rules, kerning, variations and colors of some characters, with glyphs numbered anew.
+Smaller fonts:: outlines, rules, kerning, variations and colors of some characters, with glyphs numbered anew. Fonts with Apple's tables keep these whole, and so the numbers of their glyphs; only outlines and pictures that are not needed are left out.
 
 .Not there yet
-* Apple's own tables for shaping, such as `morx`. Apple Color Emoji joins its sequences, such as flags and families, only by these, and some fonts of macOS for Indian and other scripts have nothing else
+* the size of the text for Apple's table `trak`, which sets small letters wider and large ones closer: it is always taken as 12 points, as HarfBuzz does if it is not told
+* in Apple's table `kerx`: marks attached by points of the outline, which HarfBuzz leaves out too unless it is told the size in pixels, and kerning that varies with the axes. No font of macOS 26 has either
 * `avar` version 2, which no font of cloudeurope.eu has
 * in vertical text: short numbers upright side by side (_tate-chu-yoko_), and punctuation set closer. Both are up to who sets the text: the first with a line of its own, the second with the features `vpal`, `vhal` or `vkrn` of the font
 * conditions for single rules in variable fonts, which are new in `FeatureVariations` 1.1
@@ -142,7 +144,7 @@ Corrections are welcome.
 
 .Which one to take
 font-engine:: One result on the JVM and in the browser, in all scripts, as outlines, without native code.
-HarfBuzz:: Speed, and Apple's tables. It is the reference that font-engine is tested against.
+HarfBuzz:: Speed. It is the reference that font-engine is tested against.
 fontkit:: JavaScript only.
 opentype.js:: JavaScript only, to edit and write fonts too.
 FontBox:: PDF files, and fonts inside them.
@@ -177,8 +179,8 @@ They also damage the fonts at random, thousands of times: that must give an `Ill
 ----
 $ tools/conformance/run.sh ../cloudeurope.eu /tmp/conformance       # needs uv
 $ mvn test-compile                                                  # for those below
-$ tools/conformance/scripts.py /tmp/scripts ../harfbuzz /System/Library/Fonts/Supplemental     # source of HarfBuzz, any fonts
-$ tools/conformance/lines.py /tmp/lines /System/Library/Fonts/Supplemental
+$ tools/conformance/scripts.py /tmp/scripts ../harfbuzz /System/Library/Fonts     # source of HarfBuzz, any fonts
+$ tools/conformance/lines.py /tmp/lines /System/Library/Fonts
 $ tools/conformance/pairs.py ../cloudeurope.eu /tmp/pairs
 $ tools/conformance/subset.py ../cloudeurope.eu/data/fonts.json /tmp/subset ../cloudeurope.eu/.cache/google-fonts ../cloudeurope.eu/.cache/upstream
 $ tools/conformance/subset.py scripts /tmp/subset2 /System/Library/Fonts/Supplemental
@@ -188,18 +190,19 @@ $ tools/conformance/color.py /tmp/color Noto-COLRv1.ttf             # any color 
 run.sh:: Shapes texts in all 24 languages and random ones, with every TTF and OTF file, variable ones at four places on their axes.
 Glyphs, clusters, positions and outlines have to be those of HarfBuzz.
 As of 2026-12-21, none of 440,148 comparisons differ.
-scripts.py:: Shapes the texts of HarfBuzz's own tests, and random words in every script that a font has, one piece at a time.
-As of 2026-12-21, 32,536 texts in 855 fonts were compared, and 24 differ or could not be compared.
+scripts.py:: Shapes the texts of HarfBuzz's own tests, and random words in every script that a font has, one piece at a time; for fonts with emoji, also random sequences of these.
+As of 2026-12-21, 127,419 texts were compared, in 1453 fonts, among them all of macOS, and 28 differ or could not be compared.
 Twelve are of the two fonts for Windows under "Not there yet", and six of one font with `FeatureVariations` 1.1.
-Three fonts have broken rules, which HarfBuzz skips and font-engine refuses; one has no table for Unicode, one no table `head`; and HarfBuzz gives up on one.
-Left out are Apple's tables, and options that font-engine does not have.
-With `VERTICAL=1`, the words stand upright from top to bottom, and variable fonts are at places by chance on their axes. With three seeds, that is 80,098 texts in 198 fonts: two differ by one unit, where HarfBuzz rounds a number just below a half up, as it calculates with 24 bits; and the font without a table `head` is refused.
+Three fonts have broken rules, which HarfBuzz skips and font-engine refuses; one has no table for Unicode, one no table `head`; one is in an old format of the Mac; and HarfBuzz gives up on four, three of which have rules made to never end.
+Left out are options that font-engine does not have, and fonts of older versions of macOS.
+With `APPLE=1`, only fonts with Apple's tables, or `kern`, are taken: 73,196 texts in 412 fonts of macOS, and none differ.
+With `VERTICAL=1`, the words stand upright from top to bottom, and variable fonts are at places by chance on their axes. With three seeds, that is 363,936 texts in 733 fonts, and only the font without a table `head` is refused. With other fonts, a few positions were off by one unit, where HarfBuzz rounds a number just below a half up, as it calculates with 24 bits.
 lines.py:: Shapes random lines that mix scripts and directions. HarfBuzz gets the same pieces.
-Every third line is vertical. With 226 fonts, all 18,080 lines are the same.
+Every third line is vertical. With 823 fonts, all 65,840 lines are the same.
 pairs.py:: Compares each glyph of the 449 WOFF2 files with the TTF or OTF file it was made of. All 2.95 million are the same.
 subset.py:: Writes a smaller version of each font, and has HarfBuzz shape the same texts with both, at up to three places on the axes.
 Positions and outlines have to be the same, and link:https://github.com/khaledhosny/ots[OTS], which browsers check fonts with, has to accept the file.
-With 490 fonts there is no difference, and neither with `scripts`, which takes random words in every script, with 197 fonts.
+With 490 fonts there is no difference, and neither with `scripts`, which takes random words in every script, with 466 fonts. With `APPLE=1`, neither for the other fonts of macOS with Apple's tables.
 color.py:: Compares pictures of color glyphs with how Chrome draws them with the font itself.
 With Noto Color Emoji, Nabla, Bungee Spice and Twemoji, one of 1454 glyphs differs in more than 1 % of its cell, by 1.2 %.
 Of the 200 test glyphs of link:https://github.com/googlefonts/color-fonts[color-fonts], 3 do, with stripes about as thin as a pixel.
@@ -211,7 +214,7 @@ Of 368 emoji as pictures in `CBDT` none does, and of 84 of Apple Color Emoji one
 
 tools/gen-unicode.py:: `UnicodeData`, `ShapingData` and `Script`, from the files of Unicode and the sources of HarfBuzz
 tools/gen-brotli.py:: `BrotliData`, from the sources of Google's Brotli
-tools/gen-fixtures.py, tools/gen-script-fixtures.py:: the fonts of the unit tests, and what HarfBuzz says of them
+tools/gen-fixtures.py, tools/gen-script-fixtures.py, tools/gen-apple-fixtures.py:: the fonts of the unit tests, and what HarfBuzz says of them
 
 [[changes]]
 == Changes

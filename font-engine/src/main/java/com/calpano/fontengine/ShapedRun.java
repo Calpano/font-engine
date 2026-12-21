@@ -38,15 +38,31 @@ final class ShapedRun {
     final Plan plan;
     final ScriptShaper shaper;
     private final Gsub gsub;
+    private final String language;
+    private final Map<String, Integer> asked;
+    /** Apple's rules to replace glyphs, if the font has them and they are used. */
+    private final Morx morx;
+    /** Whether the table {@code GPOS} moves the glyphs. */
+    private final boolean positioned;
+    /** Whether Apple's table {@code kerx} is there and used, unless {@link #positioned}. */
+    private final boolean extended;
+    /** Older kerning, or null if it is not used. */
+    private final List<Kern.Part> kern;
+    /** Whether marks are put on letters by their boxes. */
+    private final boolean guessed;
 
-    ShapedRun(Font font, Script script, Way way, List<String> languages, Map<String, Integer> asked) {
+    ShapedRun(Font font, Script script, Way way, String language, Map<String, Integer> asked) {
         this.font = font;
         this.script = script;
+        this.language = language;
+        this.asked = asked;
         leftwards = way == Way.LEFT;
         down = way == Way.DOWN;
-        plan = new Plan(font, script, languages);
-        shaper = down && (script == Script.ARABIC || script == Script.SYRIAC) ? new ScriptShaper()
+        plan = new Plan(font, script, Languages.tags(language));
+        morx = down && font.gsub() != null ? null : Morx.of(font);
+        ScriptShaper usual = down && (script == Script.ARABIC || script == Script.SYRIAC) ? new ScriptShaper()
                 : ScriptShaper.of(script, plan.gsub.script());
+        shaper = morx == null || usual.getClass() == ScriptShaper.class ? usual : new ScriptShaper.ByFont();
         plan.enable("rvrn", 0);
         plan.pause(null);
         if (leftwards) {
@@ -73,6 +89,15 @@ final class ShapedRun {
         shaper.override(plan);
         plan.compile();
         gsub = font.gsub() == null ? null : new Gsub(font.gsub(), font.gdef());
+        boolean rules = font.gpos() != null
+                && (shaper.positioningScript() == null || shaper.positioningScript().equals(plan.gpos.script()));
+        boolean apple = Kern.parts(font.table("kerx"), true) != null;
+        boolean instead = apple && (morx != null || font.gsub() == null || !rules);
+        positioned = rules && !instead;
+        boolean kerned = positioned && plan.moves(down ? "vkrn" : "kern");
+        extended = apple && !kerned;
+        kern = extended || kerned || !usual.placesItself() ? null : Kern.parts(font.table("kern"), false);
+        guessed = !positioned && !extended && (kern == null || !Kern.hasCross(kern)) && usual.placesItself();
     }
 
     /** Shapes the part of the text from {@code start} up to before {@code end}. */
@@ -92,16 +117,20 @@ final class ShapedRun {
         Normalizer.apply(this);
         fractions();
         shaper.masks(this);
-        boolean positioned = font.gpos() != null
-                && (shaper.positioningScript() == null || shaper.positioningScript().equals(plan.gpos.script()));
-        if (!positioned && shaper.placesItself()) {
+        if (guessed) {
             MarkFallback.simplify(line);
         }
         for (Glyph g : line) {
             boolean mark = g.category == Unicode.NONSPACING_MARK && !g.isIgnorable();
             font.gdef().classify(g, mark ? Glyph.MARK : Glyph.BASE);
         }
-        for (int i = 0; i < plan.stages(); i++) {
+        if (morx != null) {
+            morx.apply(this, language, asked);
+        }
+        if (positioned) {
+            removeDeleted();
+        }
+        for (int i = 0; morx == null && i < plan.stages(); i++) {
             if (gsub != null) {
                 gsub.run(line, plan.stage(i));
             }
@@ -109,10 +138,11 @@ final class ShapedRun {
                 plan.pause(i).run(this);
             }
         }
-        position(positioned);
+        position();
         if (leftwards) {
             Glyph.reverse(line, 0, line.size());
         }
+        removeDeleted();
         hide();
         shaper.finish(this);
     }
@@ -235,7 +265,7 @@ final class ShapedRun {
         }
     }
 
-    private void position(boolean positioned) {
+    private void position() {
         for (Glyph g : line) {
             if (down) {
                 g.advance = -font.verticalAdvance(g.id);
@@ -246,18 +276,20 @@ final class ShapedRun {
             }
         }
         Spaces.widen(font, line, down);
-        boolean kerned = positioned && plan.gpos.features().containsKey("kern");
-        boolean shifts = !positioned && !leftwards;
-        if (shaper.markWidth() == ScriptShaper.MarkWidth.BEFORE_POSITIONING) {
+        boolean flat = !extended && (kern == null || !Kern.hasWalk(kern));
+        boolean shifts = morx == null && !positioned && !extended && (kern == null || !Kern.hasCross(kern)) && !leftwards;
+        if (flat && shaper.markWidth() == ScriptShaper.MarkWidth.BEFORE_POSITIONING) {
             flatten(shifts);
         }
         if (positioned) {
             new Gpos(font.gpos(), font.gdef(), way()).run(line, plan.positions());
         }
-        if (!down && !kerned && font.kern() != null && shaper.placesItself() && plan.mask("kern") != 0) {
-            Kern.apply(font.kern(), line, leftwards);
+        List<Kern.Part> parts = extended && !positioned ? Kern.parts(font.table("kerx"), true) : kern;
+        if (parts != null) {
+            Kern.apply(parts, this, plan.mask(down ? "vkrn" : "kern") != 0);
         }
-        if (shaper.markWidth() == ScriptShaper.MarkWidth.AFTER_POSITIONING) {
+        track();
+        if (flat && shaper.markWidth() == ScriptShaper.MarkWidth.AFTER_POSITIONING) {
             flatten(shifts);
         }
         for (Glyph g : line) {
@@ -270,8 +302,16 @@ final class ShapedRun {
         for (int i = 0; i < line.size(); i++) {
             settle(leftwards ? line.size() - 1 - i : i);
         }
-        if (!positioned && shaper.placesItself()) {
+        if (guessed) {
             MarkFallback.apply(font, line, way());
+        }
+    }
+
+    /** Adds what the font wants between letters, once for all characters that belong together. */
+    private void track() {
+        int more = Tracking.of(font, down);
+        for (int i = 0; more != 0 && i < line.size(); i = grapheme(i)) {
+            line.get(i).advance += more;
         }
     }
 
@@ -298,6 +338,9 @@ final class ShapedRun {
         }
         int p = i + g.parent;
         g.parent = 0;
+        if (p < 0 || p >= line.size()) {
+            return;
+        }
         settle(p);
         Glyph parent = line.get(p);
         if (g.cursive) {
@@ -309,8 +352,20 @@ final class ShapedRun {
         for (int k = p; k < i; k++) {
             back += leftwards ? line.get(k + 1).advance : -line.get(k).advance;
         }
+        for (int k = i; k < p; k++) {
+            back -= leftwards ? line.get(k + 1).advance : -line.get(k).advance;
+        }
         g.dx += down ? 0 : back;
         g.dy += down ? back : 0;
+    }
+
+    /** Takes out what Apple's rules have removed. */
+    private void removeDeleted() {
+        for (int i = 0; morx != null && i < line.size(); i++) {
+            if (line.get(i).deleted) {
+                Glyph.remove(line, i--);
+            }
+        }
     }
 
     /** Characters that are not seen become empty. */

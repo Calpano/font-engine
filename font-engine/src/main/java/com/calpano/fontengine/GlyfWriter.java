@@ -37,11 +37,11 @@ final class GlyfWriter {
     }
 
     static void write(Font font, Tables tables, GlyphSet glyphs, Map<String, byte[]> out) {
-        int[] all = glyphs.all();
+        int[] all = glyphs.slots();
         Block glyf = new Block();
         int[] offsets = new int[all.length + 1];
         for (int i = 0; i < all.length; i++) {
-            Bytes in = data(tables, all[i]);
+            Bytes in = all[i] < 0 ? null : data(tables, all[i]);
             if (in != null) {
                 glyph(in, glyphs, glyf);
                 glyf.align(2);
@@ -98,7 +98,7 @@ final class GlyfWriter {
         int[] offsets = new int[all.length + 1];
         for (int i = 0; i < all.length; i++) {
             int glyph = all[i];
-            if (glyph < n) {
+            if (glyph >= 0 && glyph < n) {
                 int from = wide ? in.u32(20 + 4 * glyph) : 2 * in.u16(20 + 2 * glyph);
                 int to = wide ? in.u32(24 + 4 * glyph) : 2 * in.u16(22 + 2 * glyph);
                 if (to > from) {

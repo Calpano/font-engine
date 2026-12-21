@@ -34,6 +34,12 @@ final class Dump {
         });
     }
 
+    /** Reads a font; of a collection, the one with the number after a hash sign. */
+    static Font font(String path) throws IOException {
+        int hash = path.lastIndexOf('#');
+        return Font.parse(Files.readAllBytes(Path.of(hash < 0 ? path : path.substring(0, hash))), hash < 0 ? 0 : Integer.parseInt(path.substring(hash + 1)));
+    }
+
     private static void dump(String[] fields, StringBuilder b) throws IOException {
         Map<String, Double> axes = new HashMap<>();
         for (String axis : fields[2].split(",")) {
@@ -41,7 +47,7 @@ final class Dump {
                 axes.put(axis.substring(0, 4), Double.parseDouble(axis.substring(5)));
             }
         }
-        Font font = Font.parse(Files.readAllBytes(Path.of(fields[1])));
+        Font font = font(fields[1]);
         font = axes.isEmpty() ? font : font.withAxes(axes);
         for (String line : Files.readAllLines(Path.of(fields[3]))) {
             String[] text = line.split("\t", -1);
@@ -93,7 +99,7 @@ final class Dump {
             }
         }
         ShapedRun run = new ShapedRun(font, script, fields[2].equals("ttb") ? ShapedRun.Way.DOWN
-                : fields[2].equals("rtl") ? ShapedRun.Way.LEFT : ShapedRun.Way.RIGHT, Languages.tags(fields[0]), features);
+                : fields[2].equals("rtl") ? ShapedRun.Way.LEFT : ShapedRun.Way.RIGHT, fields[0], features);
         run.shape(fields[1], 0, fields[1].length());
         return run.line;
     }

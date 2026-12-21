@@ -15,6 +15,7 @@ HarfBuzz - https://harfbuzz.github.io
     License: "Old MIT", licenses/harfbuzz.txt
     Used for: how text is shaped. These classes follow its algorithms closely,
     in Java and changed:
+    Morx, StateMachine, AppleLookup, AppleFeatures, Tracking,
     Rules, Gsub, Gpos, Kern, MarkFallback, Plan, ShapedRun, Normalizer, Spaces,
     Syllables, ScriptShaper and all shapers of scripts; and details of
     Variations, Layout, Gdef and Unicode.

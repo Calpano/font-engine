@@ -121,14 +121,15 @@ abstract class Pictures {
 
         byte[] write(GlyphSet glyphs) {
             int n = table.u32(4);
+            int[] slots = glyphs.slots();
             Block list = new Block().copy(table.part(0, 4)).i32(n);
             for (int i = 0; i < n; i++) {
                 Bytes old = table.from(table.u32(8 + 4 * i));
                 Block data = new Block();
-                int start = 8 + 4 * glyphs.count();
+                int start = 8 + 4 * slots.length;
                 Block strike = new Block().copy(old.part(0, 4)).i32(start);
-                for (int glyph : glyphs.all()) {
-                    Bytes in = record(old, glyph);
+                for (int glyph : slots) {
+                    Bytes in = glyph < 0 ? null : record(old, glyph);
                     if (in != null && isReference(in)) {
                         data.copy(in.part(0, 8)).u16(glyphs.now(in.u16(8)));
                     } else if (in != null) {
@@ -267,7 +268,7 @@ abstract class Pictures {
                         pictures.copy(e.metrics).i32(e.file.length()).copy(e.file);
                         index.i32(pictures.size() - place);
                         i++;
-                        e = i < all.length ? entry(size, all[i]) : null;
+                        e = i < all.length && glyphs.now(all[i]) == glyphs.now(all[i - 1]) + 1 ? entry(size, all[i]) : null;
                     }
                     first = first < 0 ? glyphs.now(all[start]) : first;
                     last = glyphs.now(all[i - 1]);

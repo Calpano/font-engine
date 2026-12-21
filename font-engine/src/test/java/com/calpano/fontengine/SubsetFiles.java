@@ -17,7 +17,7 @@ final class SubsetFiles {
         Files.readAllLines(Path.of(args[0])).parallelStream().forEach(job -> {
             String[] fields = job.split("\t", -1);
             try {
-                Subsetter subsetter = Font.parse(Files.readAllBytes(Path.of(fields[1]))).subsetter()
+                Subsetter subsetter = Dump.font(fields[1]).subsetter()
                         .withText(Files.readString(Path.of(fields[2])));
                 for (String tag : fields[3].split(",")) {
                     subsetter = tag.equals("*") ? subsetter.withAllFeatures() : tag.isEmpty() ? subsetter : subsetter.withFeature(tag);

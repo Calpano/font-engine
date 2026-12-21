@@ -16,7 +16,8 @@ class ShowcaseTest {
     @ParameterizedTest
     @ValueSource(strings = {"variable.ttf", "variable.woff", "variable.woff2", "postscript.otf", "postscript-variable.otf", "emoji.ttf", "paints.ttf",
             "emoji-sbix.ttf", "emoji-cbdt.ttf", "emoji-svg.ttf",
-            "arabic.ttf", "hebrew.ttf", "devanagari.ttf", "malayalam.ttf", "khmer.ttf", "myanmar.ttf", "thai.ttf", "balinese.ttf", "hangul.ttf", "japanese.ttf"})
+            "arabic.ttf", "hebrew.ttf", "devanagari.ttf", "malayalam.ttf", "khmer.ttf", "myanmar.ttf", "thai.ttf", "balinese.ttf", "hangul.ttf", "japanese.ttf",
+            "apple.ttf", "apple-old.ttf"})
     void writesTheJvmOutput(String name) throws IOException {
         byte[] file = Files.readAllBytes(Path.of("../font-engine/src/test/resources/fonts", name));
         String output = Showcase.render(new String(file, StandardCharsets.ISO_8859_1));

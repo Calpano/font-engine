@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 import ots, uharfbuzz as hb
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..'); sys.path.insert(0, HERE)
 from compare import Pen, segments, same, texts
-from scripts import random_texts
+from scripts import face, fonts as fonts_in, random_texts
 
 KINDS = [('', {}), ('smcp,onum,ss01', {'smcp': True, 'onum': True, 'ss01': True}), ('*', {'smcp': True, 'salt': True, 'frac': True, 'zero': True})]
 
@@ -19,8 +19,8 @@ def check(job):
     out, path, features, rows = job; name = os.path.basename(path) + ' [' + features + ']'; bad = []; n = 0
     if not os.path.exists(out): return [(name, 'not written')], 0, 0, 0
     r = ots.sanitize(out, os.devnull, capture_output=True)
-    if r.returncode and not ots.sanitize(path, os.devnull, capture_output=True).returncode: bad.append((name, 'OTS', (r.stderr or r.stdout or b'').decode()[:300].replace('\n', ' ')))
-    faces = [hb.Face(hb.Blob.from_file_path(p)) for p in (path, out)]
+    if r.returncode and not ots.sanitize(path.partition('#')[0], os.devnull, capture_output=True).returncode: bad.append((name, 'OTS', (r.stderr or r.stdout or b'').decode()[:300].replace('\n', ' ')))
+    faces = [face(path), face(out)]
     axes = faces[0].axis_infos; rnd = random.Random(path)
     if [(a.tag, a.min_value, a.max_value) for a in axes] != [(a.tag, a.min_value, a.max_value) for a in faces[1].axis_infos]: return bad + [(name, 'axes')], 0, 0, 0
     for place in [{}] + ([{a.tag: rnd.uniform(a.min_value, a.max_value) for a in axes}, {a.tag: a.max_value for a in axes}] if axes else []):
@@ -47,20 +47,21 @@ def check(job):
                     for f, g, pen in zip(fonts, pair, pens): f.draw_glyph_with_pen(g, pen)
                     drawn[pair] = same(segments(pens[0].p), segments(pens[1].p))
                     if not drawn[pair]: bad.append((name, 'outline', place, pair))
-    return bad, n, os.path.getsize(path), os.path.getsize(out)
+    return bad, n, os.path.getsize(path.partition('#')[0]), os.path.getsize(out)
 
 
 if __name__ == '__main__':
     start = time.time(); all_scripts = sys.argv[1] == 'scripts'; data = {'languages': [], 'chars': ''} if all_scripts else json.load(open(sys.argv[1])); work = os.path.abspath(sys.argv[2]); os.makedirs(work, exist_ok=True)
     every = [] if all_scripts else texts(data); chance = random.Random(4); langs = [l['code'] for l in data['languages']]; jobs = []
-    paths = sorted(p for d in sys.argv[3:] for e in ('ttf', 'otf') for p in glob.glob(d + '/**/*.' + e, recursive=True))
+    paths = fonts_in(sys.argv[3:])
+    if os.environ.get('APPLE'): paths = [p for p in paths if {'morx', 'mort', 'kerx', 'kern'} & set(face(p).table_tags)]
     for f in glob.glob(work + '/*.font'): os.remove(f)
     with open(work + '/jobs.tsv', 'w') as f:
         for i, path in enumerate(paths):
             some = {} if all_scripts else {langs[(i + k) % len(langs)] for k in (0, 7, 13)}
             rows = [(l, t) for l, t in every[:len(langs) * 5] if l in some] + [r for r in every if r[1].startswith(('office', 'AVATAR', '->', 'íj'))]
             if all_scripts:
-                rows = [r for t, o, _ in random_texts(path, chance, 12) for r in ([('', t), ('ttb', t)] if o['script'] in ('Hani', 'Hira', 'Kana', 'Hang', 'Bopo', 'Yiii') else [('', t)])] if 'head' in hb.Face(hb.Blob.from_file_path(path)).table_tags else []
+                rows = [r for t, o, _ in random_texts(path, chance, 12) for r in ([('', t), ('ttb', t)] if o.get('script') in ('Hani', 'Hira', 'Kana', 'Hang', 'Bopo', 'Yiii') else [('', t)])] if 'head' in face(path).table_tags else []
                 if not rows: continue
             with open(f'{work}/{i}.txt', 'w', encoding='utf8') as t: t.write(' '.join(t for _, t in rows))
             out = f'{work}/{i}.font'; features = KINDS[i % 3][0]

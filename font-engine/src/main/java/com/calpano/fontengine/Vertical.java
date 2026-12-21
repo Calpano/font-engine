@@ -36,14 +36,14 @@ final class Vertical {
     }
 
     /** For each {@code char} of the text, whether it stands upright. Marks and the like go with the character before. */
-    static boolean[] upright(Font font, String text, Script[] scripts, List<String> languages) {
+    static boolean[] upright(Font font, String text, Script[] scripts, String language) {
         boolean[] upright = new boolean[text.length()];
         for (int i = 0; i < upright.length; ) {
             int c = text.codePointAt(i);
             boolean follows = i > 0 && (Unicode.isMark(c) || Unicode.isIgnorable(c));
             int kind = ORIENTATIONS.of(c);
             boolean own = follows ? upright[i - 1]
-                    : kind == TURNED_WITHOUT_FORM ? hasForm(font, c, scripts[i], languages) : kind != TURNED;
+                    : kind == TURNED_WITHOUT_FORM ? hasForm(font, c, scripts[i], language) : kind != TURNED;
             for (int end = i + Character.charCount(c); i < end; i++) {
                 upright[i] = own;
             }
@@ -51,8 +51,8 @@ final class Vertical {
         return upright;
     }
 
-    private static boolean hasForm(Font font, int c, Script script, List<String> languages) {
-        ShapedRun run = new ShapedRun(font, script, ShapedRun.Way.DOWN, languages, Map.of());
+    private static boolean hasForm(Font font, int c, Script script, String language) {
+        ShapedRun run = new ShapedRun(font, script, ShapedRun.Way.DOWN, language, Map.of());
         return run.plan.mask(FEATURE) == 0 ? form(c) != c && font.glyph(form(c)) != 0 : run.would(FEATURE, false, font.glyph(c));
     }
 

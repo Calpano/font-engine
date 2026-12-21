@@ -55,6 +55,8 @@ final class Glyph {
     /** How far away in the list the glyph is that this one hangs on, or 0. */
     int parent;
     boolean cursive;
+    /** Whether Apple's rules have removed it: it stays until all glyphs are placed. */
+    boolean deleted;
 
     Glyph(int character, int cluster) {
         this.cluster = cluster;
@@ -69,6 +71,14 @@ final class Glyph {
         ignorable = Unicode.isIgnorable(c);
         hidden = Unicode.isMongolianSelector(c) || c >= 0xE0020 && c <= 0xE007F || c == Unicode.GRAPHEME_JOINER;
         continuation = Unicode.isMarkCategory(category);
+    }
+
+    /** Marks it as removed. */
+    void delete() {
+        deleted = true;
+        hidden = true;
+        category = Unicode.FORMAT;
+        order = 0;
     }
 
     boolean isMark() {
@@ -130,6 +140,7 @@ final class Glyph {
         copy.advance = advance;
         copy.dx = dx;
         copy.dy = dy;
+        copy.deleted = deleted;
         return copy;
     }
 

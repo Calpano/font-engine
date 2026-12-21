@@ -176,12 +176,12 @@ public final class Font {
 
     /** How far lines of this font go up from the baseline, as browsers have it. */
     public double ascent() {
-        return vertical("hasc", 4, 68);
+        return Math.abs(vertical("hasc", 4, 68));
     }
 
-    /** How far lines of this font go down from the baseline, usually negative. */
+    /** How far lines of this font go down from the baseline, as a negative number, also where a font has it the other way around. */
     public double descent() {
-        return vertical("hdsc", 6, 70);
+        return -Math.abs(vertical("hdsc", 6, 70));
     }
 
     /** The space between lines that the font wants. */
@@ -229,11 +229,14 @@ public final class Font {
 
     /** How wide a glyph is, without kerning; in whole units. */
     public double advance(int glyph) {
+        if (glyph >= glyphCount()) {
+            return 0;
+        }
         int width = metrics.advance(glyph);
         if (widths != null) {
             return width + Variations.round(widths.mapped(tables.get("HVAR").ref32(8), glyph));
         }
-        double varied = glyph < glyphCount() ? outlines.advance(glyph) : Double.NaN;
+        double varied = outlines.advance(glyph);
         return Double.isNaN(varied) ? width : Variations.round(varied);
     }
 
@@ -269,7 +272,7 @@ public final class Font {
         if (paint instanceof Paint.Picture p) {
             return new int[]{Variations.round(p.x()), Variations.round(p.y() + p.height()), Variations.round(p.x() + p.width()), Variations.round(p.y())};
         }
-        return outlines.box(glyph);
+        return glyph < glyphCount() ? outlines.box(glyph) : new int[4];
     }
 
     /** The outline of a glyph, to be filled by the rule {@code nonzero}; empty for a space. A new one each time. */
@@ -341,7 +344,8 @@ public final class Font {
         return gpos;
     }
 
-    Bytes kern() {
-        return tables.get("kern");
+    /** Null if there is none. */
+    Bytes table(String tag) {
+        return tables.get(tag);
     }
 }
