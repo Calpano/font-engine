@@ -8,6 +8,7 @@ import java.util.Map;
 /**
  * Makes glyphs of text: finds the glyph of each character, then lets the font replace and move them. Immutable.
  * It follows HarfBuzz, so that the result is that of most browsers.
+ * Follows the algorithms of HarfBuzz closely; its license is in {@code licenses/harfbuzz.txt}, see {@code CREDITS.txt}.
  */
 public final class Shaper {
 

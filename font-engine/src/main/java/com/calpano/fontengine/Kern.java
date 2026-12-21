@@ -2,7 +2,10 @@ package com.calpano.fontengine;
 
 import java.util.List;
 
-/** The old table {@code kern}, for fonts without kerning in {@code GPOS}: pairs of glyphs, its format 0. */
+/**
+ * The old table {@code kern}, for fonts without kerning in {@code GPOS}: pairs of glyphs, its format 0.
+ * Follows the algorithms of HarfBuzz closely; its license is in {@code licenses/harfbuzz.txt}, see {@code CREDITS.txt}.
+ */
 final class Kern {
 
     private Kern() {

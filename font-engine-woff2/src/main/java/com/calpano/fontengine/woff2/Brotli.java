@@ -1,6 +1,9 @@
 package com.calpano.fontengine.woff2;
 
-/** Decompresses Brotli (RFC 7932). */
+/**
+ * Decompresses Brotli (RFC 7932).
+ * Prefix codes are stored and decoded as in Mark Adler's puff, altered; see {@code CREDITS.txt}.
+ */
 final class Brotli {
 
     private static final int[] LENGTH_ORDER = {1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15};

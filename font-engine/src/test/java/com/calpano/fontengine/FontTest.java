@@ -76,6 +76,35 @@ class FontTest {
     }
 
     @Test
+    void saysWhatItIs() throws IOException {
+        Font font = font("variable.ttf");
+        assertThat(font.family()).isEqualTo("Brygada 1918");
+        assertThat(font.italic()).isTrue();
+        assertThat(font.weight()).isEqualTo(400);
+        assertThat(font.axisValues()).isEmpty();
+        Font bold = font.withAxes(Map.of("wght", 5000.0, "none", 1.0));
+        assertThat(bold.axisValues()).containsExactly("wght", 700.0);
+        assertThat(bold.weight()).isEqualTo(700);
+        assertThat(font.withAxes(Map.of("wght", 400.0)).axisValues()).containsExactly("wght", 400.0);
+        Font other = font("postscript.otf");
+        assertThat(other.family()).isEqualTo("Open Runde");
+        assertThat(other.italic()).isFalse();
+    }
+
+    /** For tests of fallback from one font to another. */
+    @Test
+    void oneFontHasOtherCharacters() throws IOException {
+        Font other = font("other.ttf");
+        Font usual = font("variable.ttf");
+        for (int c : "QXZqyz€№".codePoints().toArray()) {
+            assertThat(other.glyph(c)).isNotEqualTo(0);
+            assertThat(usual.glyph(c)).isEqualTo(0);
+        }
+        assertThat(other.glyph('A')).isNotEqualTo(0);
+        assertThat(other.glyph('m')).isEqualTo(0);
+    }
+
+    @Test
     void featuresCanBeTurnedOff() throws IOException {
         Font font = font("variable.ttf");
         assertThat(font.shaper().withFeature("kern", 0).shape("AV").width(1)).isGreaterThan(font.shape("AV").width(1));

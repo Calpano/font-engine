@@ -2,8 +2,10 @@ package com.calpano.fontengine;
 
 import com.calpano.vectorshapes.api.Path;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 
 /**
  * A font, whatever format its file has; a variable one at some place on its axes. Immutable. All lengths are in units of
@@ -13,6 +15,7 @@ public final class Font {
 
     private final Tables tables;
     private final List<Axis> axes;
+    private final Map<String, Double> axisValues;
     private final int unitsPerEm;
     private final Cmap cmap;
     private final Metrics metrics;
@@ -26,6 +29,14 @@ public final class Font {
     private Font(Tables tables, Map<String, Double> values) {
         this.tables = tables;
         axes = List.copyOf(Variations.axes(tables.get("fvar")));
+        Map<String, Double> known = new TreeMap<>();
+        for (Axis axis : axes) {
+            Double value = values.get(axis.tag());
+            if (value != null) {
+                known.put(axis.tag(), Math.max(axis.min(), Math.min(axis.max(), value)));
+            }
+        }
+        axisValues = Collections.unmodifiableMap(known);
         double[] at = Variations.normalized(axes, tables.get("avar"), values);
         Bytes head = tables.need("head");
         unitsPerEm = head.u16(18);
@@ -76,6 +87,46 @@ public final class Font {
     /** The font with these values on its axes, like {@code wght} 700, and the default on all others; not relative to this one. */
     public Font withAxes(Map<String, Double> values) {
         return new Font(tables, values);
+    }
+
+    /**
+     * What {@link #withAxes} has set, by tag, within the limits of the axes, also where it is the default. Empty for a
+     * font as it was read. Axes the font does not have are left out.
+     */
+    public Map<String, Double> axisValues() {
+        return axisValues;
+    }
+
+    /** The value on an axis, set or default, or {@code otherwise} if there is no such axis. */
+    private double valueOn(String tag, double otherwise) {
+        for (Axis axis : axes) {
+            if (axis.tag().equals(tag)) {
+                Double value = axisValues.get(tag);
+                return value == null ? axis.defaultValue() : value;
+            }
+        }
+        return otherwise;
+    }
+
+    /** The name of the family, in English if there is one, without weight and style; or null if the font does not say it. */
+    public String family() {
+        Bytes name = tables.get("name");
+        String family = name == null ? null : Names.find(name, 16);
+        return name == null || family != null ? family : Names.find(name, 1);
+    }
+
+    /** As in CSS, 400 is regular and 700 bold: of a variable font, where it is on its axis {@code wght}. Some thin fonts say 250. */
+    public double weight() {
+        Bytes os2 = tables.get("OS/2");
+        int weight = os2 == null ? 0 : os2.u16(4);
+        return valueOn("wght", weight == 0 ? 400 : weight);
+    }
+
+    /** Whether it is italic or oblique: of a variable font, where it is on its axes {@code ital} and {@code slnt}. */
+    public boolean italic() {
+        Bytes os2 = tables.get("OS/2");
+        boolean own = os2 == null ? (tables.need("head").u16(44) & 2) != 0 : (os2.u16(62) & 0x201) != 0;
+        return own || valueOn("ital", 0) >= 0.5 || valueOn("slnt", 0) != 0;
     }
 
     public int unitsPerEm() {

@@ -1,6 +1,9 @@
 package com.calpano.fontengine;
 
-/** Decompresses DEFLATE (RFC 1951) in its zlib wrapping (RFC 1950), which J2CL has nothing for. */
+/**
+ * Decompresses DEFLATE (RFC 1951) in its zlib wrapping (RFC 1950), which J2CL has nothing for.
+ * Prefix codes are stored and decoded as in Mark Adler's puff, altered; see {@code CREDITS.txt}.
+ */
 final class Inflate {
 
     /** The order in which the lengths of the codes for code lengths come. */

@@ -2,7 +2,10 @@ package com.calpano.fontengine;
 
 import java.util.List;
 
-/** Replaces glyphs by others, such as ligatures: the table {@code GSUB}. */
+/**
+ * Replaces glyphs by others, such as ligatures: the table {@code GSUB}.
+ * Follows the algorithms of HarfBuzz closely; its license is in {@code licenses/harfbuzz.txt}, see {@code CREDITS.txt}.
+ */
 final class Gsub extends Rules {
 
     private int ligatures;

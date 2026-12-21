@@ -1,6 +1,9 @@
 package com.calpano.fontengine;
 
-/** Moves glyphs, such as marks onto their letters, and letters closer together: the table {@code GPOS}. */
+/**
+ * Moves glyphs, such as marks onto their letters, and letters closer together: the table {@code GPOS}.
+ * Follows the algorithms of HarfBuzz closely; its license is in {@code licenses/harfbuzz.txt}, see {@code CREDITS.txt}.
+ */
 final class Gpos extends Rules {
 
     private static final int RIGHT_TO_LEFT = 1;

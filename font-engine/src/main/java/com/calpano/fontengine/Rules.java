@@ -7,6 +7,7 @@ import java.util.List;
 /**
  * Applies lookups to a line of glyphs. Which glyphs a lookup passes over, and rules that depend on what is before and
  * after, are the same for both tables; where the specification is silent, this does what HarfBuzz does.
+ * Follows the algorithms of HarfBuzz closely; its license is in {@code licenses/harfbuzz.txt}, see {@code CREDITS.txt}.
  */
 abstract class Rules {
 

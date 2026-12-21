@@ -45,7 +45,10 @@ for c in CS:
         pairs.append([c, p[0], p[1] if len(p) == 2 else 0, int(composes)])
 java = f'''package com.calpano.fontengine;
 
-/** Written by {{@code tools/gen-unicode.py}} from Unicode {u.unidata_version}. Numbers are hexadecimal. */
+/**
+ * Written by {{@code tools/gen-unicode.py}} from Unicode {u.unidata_version}. Numbers are hexadecimal.
+ * Copyright (c) 1991-2026 Unicode, Inc., Unicode License v3, see {{@code licenses/unicode.txt}}.
+ */
 final class UnicodeData {{
 
     private UnicodeData() {{

@@ -21,12 +21,34 @@
   </dependencies>
 
   <build>
+    <resources>
+      <!-- the licenses, for the jar and the sources jar; not directly from "..", as the J2CL plugin would copy all of that -->
+      <resource><directory>${project.build.directory}/notices</directory></resource>
+    </resources>
     <plugins>
       <!-- J2CL transpiles sources. It finds them in the usual jar, so that projects need no second dependency for them -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-resources-plugin</artifactId>
         <executions>
+          <execution>
+            <id>notices</id>
+            <phase>generate-resources</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/notices/META-INF</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/..</directory>
+                  <includes>
+                    <include>LICENSE</include>
+                    <include>CREDITS.txt</include>
+                    <include>licenses/*.txt</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
           <execution>
             <id>sources-in-jar</id>
             <phase>prepare-package</phase>
@@ -35,11 +57,6 @@
               <outputDirectory>${project.build.outputDirectory}</outputDirectory>
               <resources>
                 <resource><directory>src/main/java</directory></resource>
-                <resource>
-                  <directory>${project.basedir}/..</directory>
-                  <targetPath>META-INF</targetPath>
-                  <includes><include>LICENSE</include></includes>
-                </resource>
               </resources>
             </configuration>
           </execution>

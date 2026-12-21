@@ -8,6 +8,7 @@ import java.util.List;
 
 /**
  * Puts marks over and under their letters in fonts that do not say where they go, by the boxes of both, as HarfBuzz does.
+ * Follows the algorithms of HarfBuzz closely; its license is in {@code licenses/harfbuzz.txt}, see {@code CREDITS.txt}.
  */
 final class MarkFallback {
 

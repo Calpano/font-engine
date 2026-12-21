@@ -33,7 +33,7 @@ open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../font-engine-wo
 
 /**
  * The tables of RFC 7932, written by {{@code tools/gen-brotli.py}} from Google's Brotli, version 1.1.0:
- * copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors, MIT license, see {{@code META-INF/LICENSE-brotli}}.
+ * copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors, MIT license, see {{@code licenses/brotli.txt}}.
  * A {{@code char}} is a byte.
  */
 final class BrotliData {{

@@ -1,0 +1,74 @@
+CREDITS
+
+font-engine is copyright (c) 2026 Max Völkel, MIT License, see LICENSE.
+
+It contains or is modeled on the work of the projects below. Thank you!
+Their licenses are in the folder "licenses", and in the jars under META-INF.
+Whoever passes on font-engine, also compiled to JavaScript, has to pass on
+these notices too.
+
+
+PART OF THE LIBRARY
+
+HarfBuzz - https://harfbuzz.github.io
+    Copyright (c) Google, Inc., Red Hat, Inc., Behdad Esfahbod and others
+    License: "Old MIT", licenses/harfbuzz.txt
+    Used for: how text is shaped. No file is copied, but these classes follow
+    its algorithms closely, in Java and changed:
+    Rules, Gsub, Gpos, Kern, MarkFallback, Shaper; and details of Variations
+    and Layout.
+
+Brotli - https://github.com/google/brotli, version 1.1.0
+    Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors
+    License: MIT, licenses/brotli.txt
+    Used for: BrotliData has its dictionary, transforms and context table,
+    converted by tools/gen-brotli.py. Brotli is written in Java after RFC 7932
+    and uses its table for the lengths of codes.
+
+puff, part of zlib - https://github.com/madler/zlib/tree/master/contrib/puff
+    Copyright (C) 2002-2013 Mark Adler
+    License: zlib, licenses/puff.txt
+    Used for: the way prefix codes are stored and decoded, in Inflate and
+    Brotli. This is an altered version in Java, not the original software.
+
+Unicode Character Database, version 17.0.0 - https://www.unicode.org/ucd/
+    Copyright (c) 1991-2026 Unicode, Inc.
+    License: Unicode License v3, licenses/unicode.txt
+    Used for: UnicodeData has marks, compositions and scripts from it, taken
+    from Python's module unicodedata by tools/gen-unicode.py.
+
+
+USED BY THE LIBRARY, NOT CONTAINED IN IT
+
+vector-shapes - https://github.com/Calpano/vector-shapes
+    Copyright (c) 2026 Max Völkel. License: MIT
+    Used for: Path, in which outlines are given.
+
+
+ONLY IN THE TESTS, NOT IN THE JARS
+
+Brygada 1918 - https://github.com/kosmynkab/Brygada-1918
+    Copyright 2020 The Brygada 1918 Project Authors
+    License: SIL Open Font License 1.1,
+    font-engine/src/test/resources/fonts/OFL-variable.txt
+    Used for: variable.ttf, .woff and .woff2, and other.ttf, which have a part
+    of its characters.
+
+Open Runde - https://github.com/lauridskern/open-runde
+    Copyright 2023 Laurids Kern; based on Inter,
+    copyright (c) 2016 The Inter Project Authors, https://github.com/rsms/inter
+    License: SIL Open Font License 1.1,
+    font-engine/src/test/resources/fonts/OFL-postscript.txt
+    Used for: postscript.otf, which has a part of its characters.
+
+
+TOOLS TO BUILD AND TEST, NOT CONTAINED
+
+fontTools (MIT), uharfbuzz (Apache-2.0), JUnit (EPL-2.0), Truth (Apache-2.0),
+J2CL and Closure Compiler (Apache-2.0)
+
+
+SPECIFICATIONS
+
+OpenType (Microsoft), TrueType (Apple), CFF and Type 2 charstrings (Adobe),
+WOFF and WOFF2 (W3C), RFC 1950, 1951 and 7932 (IETF)

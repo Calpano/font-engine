@@ -22,6 +22,7 @@ svg.addPath(p -> p.d(path));                         // an SvgRoot of vector-sha
 
 .Good to know
 * Lengths of `Font` and `PlacedGlyph` are in units of the font, y upwards. Those of `GlyphRun.width` and `path` are at the font size, y downwards.
+* `family()`, `weight()` and `italic()` say what the font is, and `axisValues()` what `withAxes` has set.
 * `GlyphRun` is both measured and drawn, so the two agree.
 * `PlacedGlyph.cluster` says which characters a glyph stands for.
 * `Font`, `Shaper` and `GlyphRun` are immutable.
@@ -31,7 +32,7 @@ svg.addPath(p -> p.d(path));                         // an SvgRoot of vector-sha
 [[scope]]
 == What It Does
 
-The aim are the fonts of link:https://cloudeurope.eu[cloudeurope.eu]: those with all letters of the 24 official languages of the EU, in Latin, Greek and Cyrillic.
+The aim is to serve the fonts of link:https://cloudeurope.eu[cloudeurope.eu]: those with all letters of the 24 official languages of the EU, in Latin, Greek and Cyrillic.
 
 Files:: TTF, OTF, TTC, WOFF and WOFF2.
 Outlines:: TrueType (`glyf`) and PostScript (`CFF`).
@@ -42,7 +43,69 @@ Shaping:: all lookups of `GSUB` and `GPOS`, by script and language; the old tabl
 * Arabic, Hebrew, Indic and other scripts that need more than the rules of the font, and text from right to left
 * `CFF2`, that is variable fonts with PostScript outlines, and `avar` version 2. No font of cloudeurope.eu has either
 * color fonts, vertical text, collections in WOFF2, automatic fractions with U+2044
+* the table `kern` in formats other than 0
 * hinting, which outlines for SVG do not need
+
+.Left to others
+* painting: SVG or another renderer
+* breaking lines, and falling back from one font to another: link:https://github.com/Calpano/text-blocks[text-blocks]
+* writing or subsetting fonts
+
+[[compare]]
+== Compared with Other Font Engines
+
+As of 2026-12-21, mostly by the documentation and the source code of their development versions.
+Of Java2D, only which files it opens was tried, with JDK 25; the rest is general knowledge.
+Corrections are welcome.
+"Partly" is explained below the table.
+
+[cols="2,2,2,2,2,2,2",options="header"]
+|===
+|
+|font-engine
+|link:https://harfbuzz.github.io[HarfBuzz] 15
+|link:https://github.com/foliojs/fontkit[fontkit] 3.1
+|link:https://github.com/opentypejs/opentype.js[opentype.js] 2.0
+|link:https://pdfbox.apache.org[FontBox] 4.0
+|Java2D
+
+|Language |Java |{cpp} |JavaScript |JavaScript |Java |Java and native
+|On the JVM |yes |by bindings |no |no |yes |yes
+|In the browser |yes, by J2CL |yes, as WebAssembly |yes |yes |no |no
+|License |MIT |Old MIT |MIT |MIT |Apache 2.0 |GPL 2 with Classpath Exception
+
+|TTF, OTF |yes |yes |yes |yes |yes |yes
+|WOFF |yes |partly |yes |yes |no |no
+|WOFF2 |yes |partly |yes |partly |no |no
+|TrueType and CFF outlines |yes |yes |yes |yes |yes |yes
+|CFF2 outlines |no |yes |yes |yes |no |not checked
+|Variable fonts |yes |yes |yes |yes |no |default only
+
+|Ligatures and other `GSUB` |yes |yes |yes |partly |partly |yes
+|Kerning by `GPOS` |yes |yes |yes |yes |no |yes
+|Marks placed by `GPOS` |yes |yes |yes |no |no |yes
+|Latin, Greek, Cyrillic |yes |yes |yes |partly |partly |yes
+|Arabic, Hebrew |no |yes |yes |partly |no |yes
+|Indic and other complex scripts |no |yes |yes |partly |partly |yes
+
+|Color fonts |no |yes |partly |yes |no |not checked
+|Hinting |no |no |no |yes |yes |yes
+|Subsetting |no |yes |yes |no |yes |no
+|===
+
+.Partly
+* HarfBuzz reads WOFF and WOFF2 only through FreeType, if that is built in.
+* opentype.js needs another library to unpack WOFF2. By default it applies ligatures, but few other features; it has shaping for Arabic and Thai, but none for Hebrew or Indic scripts.
+* FontBox applies `ccmp`, `liga` and `clig` to Latin, and has rules for Bengali, Devanagari, Gujarati and Tamil. Its kerning is that of the table `kern`.
+* fontkit draws color glyphs of the tables `sbix` and `COLR`, the latter in version 0.
+
+.Which one to take
+font-engine:: One result on the JVM and in the browser, for European languages, as outlines, without native code.
+HarfBuzz:: All scripts, and speed. It is the reference that font-engine is tested against.
+fontkit:: JavaScript only, with more scripts or subsetting.
+opentype.js:: JavaScript only, to edit and write fonts too.
+FontBox:: PDF files, and fonts inside them.
+Java2D:: Text on the screen or in images, on the JVM only.
 
 [[modules]]
 == Modules
@@ -62,7 +125,7 @@ $ mvn -Pjs verify      # also J2CL; needs node, downloads J2CL and Closure
 [[tests]]
 == What the Tests Check
 
-The unit tests use two small fonts, and compare with what link:https://harfbuzz.github.io[HarfBuzz] says of them.
+The unit tests use small fonts, and compare with what link:https://harfbuzz.github.io[HarfBuzz] says of them.
 They also damage the fonts at random, thousands of times: that must give an `IllegalArgumentException` or work.
 `showcase.test.js` compares the output of JavaScript with that of the JVM, byte by byte.
 
@@ -90,6 +153,7 @@ tools/gen-fixtures.py:: the fonts of the unit tests, and what HarfBuzz says of t
 
 link:LICENSE[MIT License], copyright (c) 2026 Max Völkel.
 
-.Parts of others
-* Brotli's dictionary and tables: MIT License, copyright (c) the Brotli Authors, in the jar as `META-INF/LICENSE-brotli`.
-* The fonts in `font-engine/src/test/resources/fonts` are cut from Brygada 1918 and Open Runde: SIL Open Font License, next to them. They are only for the tests.
+Parts come from other projects or are modeled on them: HarfBuzz, Brotli, puff and the Unicode Character Database.
+link:CREDITS.txt[] says what is from whom, and link:licenses/[] has their licenses. All are permissive, and ask that their notices are kept.
+
+The jars have all of it under `META-INF`. JavaScript compiled by J2CL has not: who publishes that has to add `LICENSE`, `CREDITS.txt` and `licenses`.

@@ -1,6 +1,9 @@
 package com.calpano.fontengine;
 
-/** Written by {@code tools/gen-unicode.py} from Unicode 17.0.0. Numbers are hexadecimal. */
+/**
+ * Written by {@code tools/gen-unicode.py} from Unicode 17.0.0. Numbers are hexadecimal.
+ * Copyright (c) 1991-2026 Unicode, Inc., Unicode License v3, see {@code licenses/unicode.txt}.
+ */
 final class UnicodeData {
 
     private UnicodeData() {
