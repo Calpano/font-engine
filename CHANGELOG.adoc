@@ -7,6 +7,11 @@ All notable changes to font-engine.
 === Added
 * Reads TTF, OTF, TTC, WOFF and WOFF2.
 * Shapes text in Latin, Greek and Cyrillic as HarfBuzz does, by language and with the features of the font.
+* Complex scripts: Arabic, Syriac, Hebrew, Thai, Lao, Korean, nine scripts of India, Khmer, Myanmar, and about 80 more by the Universal Shaping Engine. Chinese and Japanese, with the forms of each language.
+* Text from right to left, and lines that mix directions and scripts. `Shaper.withDirection` sets the direction of the line.
+* Vertical text, for Chinese, Japanese and Korean: `Shaper.withVertical`, `PlacedGlyph.turned`, and `GlyphRun.places`. Smaller fonts keep what it needs.
+* Language names of OpenType for all of ISO 639-1, and for Chinese by script and place.
+* Fractions with U+2044, and the table `kern` with classes.
 * Outlines of glyphs and of whole lines as a `Path` of vector-shapes, from TrueType and PostScript fonts.
 * Variable fonts, by `Font.withAxes`. `Font.axisValues` says what was set.
 * `Font.family()`, `weight()` and `italic()`.
@@ -18,5 +23,13 @@ All notable changes to font-engine.
 * `CREDITS.txt` and `licenses`, also in the jars.
 * All of it gives the same in JavaScript, compiled by J2CL.
 
+=== Changed
+* Glyphs of a `GlyphRun` are in the order in which they are seen: in text from right to left, `cluster` goes down.
+* Smaller fonts also keep what shaping puts in the place of their characters: mirrored brackets, forms and parts of letters, and the dotted circle for marks without a letter.
+
 === Fixed
+* Marks were off by a unit, or more, in fonts without rules for them: the box of a glyph was rounded in another way, and points without a line were left out.
+* Fonts in which all glyphs are empty were refused.
+* Smaller fonts could not be made of fonts whose rules lead to very many others, such as Noto Nastaliq Urdu.
+* Letters were taken for marks in old versions of Courier New, Times New Roman and other fonts that say so by mistake.
 * Enclosing marks, such as that of keycaps, were moved to the left in fonts without a table `GDEF`.

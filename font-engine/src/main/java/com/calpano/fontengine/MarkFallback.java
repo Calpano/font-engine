@@ -1,9 +1,5 @@
 package com.calpano.fontengine;
 
-import com.calpano.vectorshapes.api.Affine;
-import com.calpano.vectorshapes.api.Bounds;
-import com.calpano.vectorshapes.api.Path;
-
 import java.util.List;
 
 /**
@@ -25,72 +21,135 @@ final class MarkFallback {
         int width;
         int height;
 
+        Box copy() {
+            Box box = new Box();
+            box.left = left;
+            box.top = top;
+            box.width = width;
+            box.height = height;
+            return box;
+        }
+
         static Box of(Font font, int glyph) {
             Box box = new Box();
-            Path outline = font.outline(glyph);
-            if (!outline.commands().isEmpty()) {
-                Bounds b = outline.bounds(Affine.IDENTITY, Path.Curves.CONTROL_POINTS, Path.Arcs.EXACT);
-                box.left = Variations.round(b.left());
-                box.top = Variations.round(b.bottom());
-                box.width = Variations.round(b.right() - b.left());
-                box.height = Variations.round(b.top() - b.bottom());
-            }
+            int[] sides = font.box(glyph);
+            box.left = sides[0];
+            box.top = sides[1];
+            box.width = sides[2] - sides[0];
+            box.height = sides[3] - sides[1];
             return box;
         }
     }
 
-    static void apply(Font font, List<Glyph> line) {
-        int base = -1;
-        Box start = null;
-        Box box = null;
+    /** Fonts without rules for marks need simpler classes: which side of the letter each goes on. */
+    static void simplify(List<Glyph> line) {
+        for (Glyph g : line) {
+            if (g.category == Unicode.NONSPACING_MARK) {
+                g.order = simplified(g.character, g.order);
+            }
+        }
+    }
+
+    private static int simplified(int c, int order) {
+        if (order >= 200) {
+            return order;
+        }
+        if (order == 0) {
+            return switch (c) {
+                case 0xE31, 0xE34, 0xE35, 0xE36, 0xE37, 0xE47, 0xE4C, 0xE4D, 0xE4E -> 232;
+                case 0xEB1, 0xEB4, 0xEB5, 0xEB6, 0xEB7, 0xEBB, 0xECC, 0xECD -> 230;
+                case 0xEBC -> 220;
+                default -> 0;
+            };
+        }
+        if (c == 0xE3A) {
+            return 222;
+        }
+        return switch (order) {
+            case 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 30, 33, 118, 129, 131 -> 220;
+            case 13 -> 214;
+            case 10, 107 -> 232;
+            case 11, 14 -> 228;
+            case 26, 27, 28, 29, 31, 32, 34, 35, 36, 122, 132 -> 230;
+            case 3 -> 222;
+            default -> order;
+        };
+    }
+
+    /** @param way which way the text goes */
+    static void apply(Font font, List<Glyph> line, ShapedRun.Way way) {
+        for (int i = 0; i < line.size(); ) {
+            int next = i + 1;
+            while (next < line.size() && (line.get(next).isMarkCharacter() || line.get(next).hidden || line.get(next).isIgnorable())) {
+                next++;
+            }
+            if (!line.get(i).isMarkCharacter()) {
+                around(font, line, i, next, way);
+            } else if (next > i + 1) {
+                int base = i;
+                while (base < next && line.get(base).isMarkCharacter()) {
+                    base++;
+                }
+                around(font, line, base, next, way);
+            }
+            i = next;
+        }
+    }
+
+    private static void around(Font font, List<Glyph> line, int base, int end, ShapedRun.Way way) {
+        if (end - base < 2) {
+            return;
+        }
+        Glyph letter = line.get(base);
+        Box whole = Box.of(font, letter.id);
+        whole.top += (int) letter.dy;
+        whole.left = 0;
+        whole.width = (int) font.advance(letter.id);
+        boolean leftwards = way == ShapedRun.Way.LEFT;
+        boolean down = way == ShapedRun.Way.DOWN;
+        int parts = letter.parts();
+        double back = leftwards ? 0 : -letter.advance;
+        Box part = whole;
+        Box box = whole;
+        int lastPart = -1;
         int last = 255;
-        double back = 0;
-        for (int i = 0; i < line.size(); i++) {
+        for (int i = base + 1; i < end; i++) {
             Glyph g = line.get(i);
-            if (!Unicode.isMark(g.character)) {
-                base = i;
-                start = null;
-                back = 0;
-                last = 255;
+            if (g.order == 0) {
+                back += leftwards ? g.advance : -g.advance;
                 continue;
             }
-            int order = Unicode.combiningClass(g.character);
-            if (base < 0) {
-                continue;
+            if (parts > 1) {
+                int own = letter.ligature == 0 || letter.ligature != g.ligature || g.component > parts || g.component == 0 ? parts - 1 : g.component - 1;
+                if (own != lastPart) {
+                    lastPart = own;
+                    last = 255;
+                    part = whole.copy();
+                    part.left += (leftwards ? parts - 1 - own : own) * part.width / parts;
+                    part.width /= parts;
+                }
             }
-            if (order == 0) {
-                back -= g.advance;
-                continue;
+            if (g.order != last) {
+                last = g.order;
+                box = part.copy();
             }
-            Glyph letter = line.get(base);
-            if (start == null) {
-                start = Box.of(font, letter.id);
-                start.top += (int) letter.dy;
-                start.left = 0;
-                start.width = (int) font.advance(letter.id);
-                back -= letter.advance;
-            }
-            if (order != last) {
-                last = order;
-                box = new Box();
-                box.top = start.top;
-                box.width = start.width;
-                box.height = start.height;
-            }
-            place(font, g, order, box);
-            g.dx += back;
+            place(font, g, box, way);
+            g.dx += down ? 0 : back;
+            g.dy += down ? back : 0;
             g.advance = 0;
         }
     }
 
-    private static void place(Font font, Glyph g, int order, Box box) {
+    private static void place(Font font, Glyph g, Box box, ShapedRun.Way way) {
+        int order = g.order;
         Box mark = Box.of(font, g.id);
         int gap = font.unitsPerEm() / 16;
         g.dx = switch (order) {
-            case DOUBLE_BELOW, DOUBLE_ABOVE -> box.width - mark.width / 2 - mark.left;
-            case 200, 218, 228 -> -mark.left;
-            case 216, 222, 232 -> box.width - mark.width - mark.left;
-            default -> (box.width - mark.width) / 2 - mark.left;
+            case DOUBLE_BELOW, DOUBLE_ABOVE -> way == ShapedRun.Way.DOWN ? box.left + (box.width - mark.width) / 2 - mark.left
+                    : box.left + (way == ShapedRun.Way.LEFT ? 0 : box.width) - mark.width / 2 - mark.left;
+            case 200, 218, 228 -> box.left - mark.left;
+            case 216, 222, 232 -> box.left + box.width - mark.width - mark.left;
+            default -> box.left + (box.width - mark.width) / 2 - mark.left;
         };
         g.dy = 0;
         switch (order) {

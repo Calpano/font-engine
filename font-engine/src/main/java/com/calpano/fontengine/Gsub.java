@@ -1,6 +1,7 @@
 package com.calpano.fontengine;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Replaces glyphs by others, such as ligatures: the table {@code GSUB}.
@@ -9,6 +10,7 @@ import java.util.List;
 final class Gsub extends Rules {
 
     private int ligatures;
+    private int random = 1;
 
     Gsub(Layout layout, Gdef gdef) {
         super(layout, gdef);
@@ -20,7 +22,7 @@ final class Gsub extends Rules {
     }
 
     @Override
-    boolean passesNonJoiner() {
+    boolean positions() {
         return false;
     }
 
@@ -45,11 +47,14 @@ final class Gsub extends Rules {
     }
 
     private boolean single(Bytes in) {
-        Glyph g = line.get(at);
-        int covered = Coverage.index(in.ref16(2), g.id);
+        int covered = Coverage.index(in.ref16(2), here());
         if (covered < 0) {
             return false;
         }
+        if (isTrial()) {
+            return isTrialOfOne();
+        }
+        Glyph g = line.get(at);
         if (in.u16(0) == 1) {
             replace(g, g.id + in.u16(4) & 0xFFFF, g.kind);
         } else if (covered < in.u16(4)) {
@@ -62,15 +67,18 @@ final class Gsub extends Rules {
     }
 
     private boolean multiple(Bytes in) {
-        Glyph g = line.get(at);
-        int covered = Coverage.index(in.ref16(2), g.id);
+        int covered = Coverage.index(in.ref16(2), here());
         if (covered < 0 || covered >= in.u16(4)) {
             return false;
         }
+        if (isTrial()) {
+            return isTrialOfOne();
+        }
+        Glyph g = line.get(at);
         Bytes sequence = in.from(in.u16(6 + 2 * covered));
         int n = sequence.u16(0);
         if (n == 0) {
-            remove(at);
+            Glyph.remove(line, at);
             return true;
         }
         if (n == 1) {
@@ -93,31 +101,20 @@ final class Gsub extends Rules {
         return true;
     }
 
-    /** Its cluster goes to a neighbour, unless that has it already. */
-    private void remove(int i) {
-        int cluster = line.get(i).cluster;
-        boolean shared = i + 1 < line.size() && line.get(i + 1).cluster == cluster
-                || i > 0 && line.get(i - 1).cluster == cluster;
-        if (!shared) {
-            if (i > 0) {
-                int old = line.get(i - 1).cluster;
-                for (int k = i - 1; cluster < old && k >= 0 && line.get(k).cluster == old; k--) {
-                    line.get(k).cluster = cluster;
-                }
-            } else if (i + 1 < line.size()) {
-                merge(line, i, i + 2);
-            }
-        }
-        line.remove(i);
-    }
-
     private boolean alternate(Bytes in) {
-        Glyph g = line.get(at);
-        int covered = Coverage.index(in.ref16(2), g.id);
+        int covered = Coverage.index(in.ref16(2), here());
         if (covered < 0 || covered >= in.u16(4)) {
             return false;
         }
+        if (isTrial()) {
+            return isTrialOfOne();
+        }
+        Glyph g = line.get(at);
         Bytes set = in.from(in.u16(6 + 2 * covered));
+        int value = (g.mask & step.mask) >> Integer.numberOfTrailingZeros(step.mask);
+        if (step.random && value == 255 && set.u16(0) > 0) {
+            value = random() % set.u16(0) + 1;
+        }
         if (value < 1 || value > set.u16(0)) {
             return false;
         }
@@ -126,8 +123,19 @@ final class Gsub extends Rules {
         return true;
     }
 
+    /** The next number of the same row as in HarfBuzz: multiplied within 32 bits, and what remains of a division by 2^31 - 1. */
+    private int random() {
+        int product = random * 48271;
+        int rest = product & Integer.MAX_VALUE;
+        if (product < 0) {
+            rest = rest == Integer.MAX_VALUE ? 1 : rest + 1;
+        }
+        random = rest == Integer.MAX_VALUE ? 0 : rest;
+        return random;
+    }
+
     private boolean ligature(Bytes in) {
-        int covered = Coverage.index(in.ref16(2), line.get(at).id);
+        int covered = Coverage.index(in.ref16(2), here());
         if (covered < 0 || covered >= in.u16(4)) {
             return false;
         }
@@ -136,7 +144,7 @@ final class Gsub extends Rules {
         for (int i = 0; i < n; i++) {
             Bytes ligature = set.from(set.u16(2 + 2 * i));
             int count = ligature.u16(2);
-            if (count == 1) {
+            if (count == 1 && !isTrial()) {
                 replace(line.get(at), ligature.u16(0), line.get(at).kind);
                 at++;
                 return true;
@@ -145,11 +153,33 @@ final class Gsub extends Rules {
                 int wanted = ligature.u16(2 + 2 * k);
                 return g -> g == wanted;
             })) {
+                if (isTrial()) {
+                    return true;
+                }
                 join(count, ligature.u16(0));
                 return true;
             }
         }
         return false;
+    }
+
+    /** Makes ligatures that are not from the font's own rules: by the first glyph, all glyphs and at the end the ligature. */
+    void join(List<Glyph> glyphs, Map<Integer, List<int[]>> ligatures, boolean passesMarks, int mask) {
+        line = glyphs;
+        lookup = new Layout.Lookup(4, passesMarks ? Glyph.MARK : 0, -1, List.of());
+        step = new Plan.Step(0, mask, 0);
+        for (at = 0; at < line.size(); at++) {
+            Glyph first = line.get(at);
+            List<int[]> all = (first.mask & mask) == 0 || !counts(first, lookup.flags()) ? null : ligatures.get(first.id);
+            for (int i = 0; all != null && i < all.size(); i++) {
+                int[] ligature = all.get(i);
+                if (matches(ligature.length - 1, k -> g -> g == ligature[k])) {
+                    join(ligature.length - 1, ligature[ligature.length - 1]);
+                    at--;
+                    break;
+                }
+            }
+        }
     }
 
     /** One glyph for those matched. Marks between them stay, and remember on which part they were. */
@@ -160,13 +190,13 @@ final class Gsub extends Rules {
         for (int i = 0; i < count; i++) {
             Glyph g = line.get(matched[i]);
             marks &= g.isMark();
-            total += g.parts();
+            total += i == 0 ? g.parts() : g.partsInLigature();
         }
         boolean onBase = first.kind == Glyph.BASE;
         for (int i = 1; i < count; i++) {
             onBase &= line.get(matched[i]).isMark();
         }
-        merge(line, at, matchEnd);
+        Glyph.merge(line, at, matchEnd);
         boolean real = !marks && !onBase;
         int number = real ? ++ligatures : 0;
         int last = first.ligature;
@@ -177,6 +207,8 @@ final class Gsub extends Rules {
             first.component = 0;
             first.components = total;
         }
+        first.ligated = true;
+        first.multiplied = false;
         replace(first, id, real ? Glyph.LIGATURE : first.kind);
         if (real && first.kind != Glyph.LIGATURE) {
             first.components = 1;
@@ -192,7 +224,7 @@ final class Gsub extends Rules {
             Glyph gone = line.remove(here);
             removed++;
             last = gone.ligature;
-            lastParts = gone.parts();
+            lastParts = gone.partsInLigature();
             soFar += lastParts;
         }
         if (!marks && last != 0) {
@@ -209,31 +241,15 @@ final class Gsub extends Rules {
         mark.ligature = number;
     }
 
-    /** Gives all from {@code from} up to before {@code to} the first cluster, and all that share one with them. */
-    static void merge(List<Glyph> line, int from, int to) {
-        int cluster = line.get(from).cluster;
-        for (int i = from; i < to; i++) {
-            cluster = Math.min(cluster, line.get(i).cluster);
-        }
-        int end = to;
-        while (end < line.size() && line.get(end - 1).cluster == line.get(end).cluster) {
-            end++;
-        }
-        int start = from;
-        while (start > 0 && line.get(start - 1).cluster == line.get(start).cluster) {
-            start--;
-        }
-        for (int i = start; i < end; i++) {
-            line.get(i).cluster = cluster;
-        }
-    }
-
     private boolean backwards(Bytes in) {
-        Glyph g = line.get(at);
-        int covered = Coverage.index(in.ref16(2), g.id);
+        int covered = Coverage.index(in.ref16(2), here());
         if (covered < 0) {
             return false;
         }
+        if (isTrial()) {
+            return isTrialOfOne();
+        }
+        Glyph g = line.get(at);
         int back = in.u16(4);
         int ahead = in.u16(6 + 2 * back);
         int list = 8 + 2 * back + 2 * ahead;

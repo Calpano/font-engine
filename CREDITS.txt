@@ -13,10 +13,19 @@ PART OF THE LIBRARY
 HarfBuzz - https://harfbuzz.github.io
     Copyright (c) Google, Inc., Red Hat, Inc., Behdad Esfahbod and others
     License: "Old MIT", licenses/harfbuzz.txt
-    Used for: how text is shaped. No file is copied, but these classes follow
-    its algorithms closely, in Java and changed:
-    Rules, Gsub, Gpos, Kern, MarkFallback, Shaper; and details of Variations
-    and Layout.
+    Used for: how text is shaped. These classes follow its algorithms closely,
+    in Java and changed:
+    Rules, Gsub, Gpos, Kern, MarkFallback, Plan, ShapedRun, Normalizer, Spaces,
+    Syllables, ScriptShaper and all shapers of scripts; and details of
+    Variations, Layout, Gdef and Unicode.
+    ShapingData, Script and Languages have data and grammars of version 15.0.0,
+    the first two converted by tools/gen-unicode.py. Among it is data that
+    HarfBuzz has from Microsoft's Universal Shaping Engine, below.
+
+Universal Shaping Engine data - https://github.com/microsoft/font-tools
+    Copyright (c) Microsoft Corporation
+    License: MIT, licenses/microsoft-use.txt
+    Used for: how some characters behave in syllables, in ShapingData.
 
 Brotli - https://github.com/google/brotli, version 1.1.0
     Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors
@@ -31,11 +40,12 @@ puff, part of zlib - https://github.com/madler/zlib/tree/master/contrib/puff
     Used for: the way prefix codes are stored and decoded, in Inflate and
     Brotli. This is an altered version in Java, not the original software.
 
-Unicode Character Database, version 17.0.0 - https://www.unicode.org/ucd/
+Unicode Character Database, version 18.0.0 - https://www.unicode.org/ucd/
     Copyright (c) 1991-2026 Unicode, Inc.
     License: Unicode License v3, licenses/unicode.txt
-    Used for: UnicodeData has marks, compositions and scripts from it, taken
-    from Python's module unicodedata by tools/gen-unicode.py.
+    Used for: UnicodeData, ShapingData and Script have properties of characters
+    from it, converted by tools/gen-unicode.py. In the tests, bidi.txt has some
+    lines of its BidiCharacterTest.txt.
 
 
 USED BY THE LIBRARY, NOT CONTAINED IN IT
@@ -75,6 +85,15 @@ Noto Color Emoji - https://github.com/googlefonts/noto-emoji
     font-engine/src/test/resources/fonts/OFL-emoji.txt
     Used for: emoji.ttf, emoji-cbdt.ttf and emoji-sbix.ttf, which have two or
     three of its emoji. The last was made of the build in color-fonts, below.
+
+Noto Sans and Noto Naskh Arabic - https://github.com/notofonts
+    Copyright 2022-2024 The Noto Project Authors; of the Korean and Japanese ones,
+    (c) 2014-2021 Adobe, with Reserved Font Name 'Source'
+    License: SIL Open Font License 1.1,
+    font-engine/src/test/resources/fonts/OFL-scripts.txt
+    Used for: arabic.ttf, balinese.ttf, devanagari.ttf, hangul.ttf, hebrew.ttf,
+    japanese.ttf, khmer.ttf, malayalam.ttf, myanmar.ttf and thai.ttf, which have a few of
+    their characters.
 
 Test glyphs of color-fonts - https://github.com/googlefonts/color-fonts
     By the authors of color-fonts. License: Apache License 2.0,

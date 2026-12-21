@@ -20,6 +20,9 @@ public final class Font {
     private final int unitsPerEm;
     private final Cmap cmap;
     private final Metrics metrics;
+    /** For vertical text, or null. */
+    private final Metrics heights;
+    private final VariationStore varyingHeights;
     private final Outlines outlines;
     private final VariationStore widths;
     private final VariationStore others;
@@ -50,28 +53,33 @@ public final class Font {
         cmap = new Cmap(tables.need("cmap"));
         metrics = new Metrics(tables.need("hhea"), tables.need("hmtx"), tables.need("maxp").u16(4));
         boolean varies = at.length > 0;
+        heights = Metrics.heights(tables, metrics.glyphCount());
         if (tables.get("glyf") != null) {
             Bytes gvar = varies ? tables.get("gvar") : null;
-            outlines = new Glyf(tables.get("glyf"), tables.need("loca"), head.u16(50) != 0, metrics,
+            outlines = new Glyf(tables.get("glyf"), tables.need("loca"), head.u16(50) != 0, metrics, heights,
                     gvar == null ? null : new Gvar(gvar, at));
         } else if (tables.get("CFF2") != null) {
             outlines = new Cff(tables.get("CFF2"), at);
         } else if (tables.get("CFF ") != null) {
             outlines = new Cff(tables.get("CFF "), at);
-        } else if (tables.get("CBDT") != null || tables.get("SVG ") != null || tables.get("sbix") != null) {
+        } else if (tables.get("CBDT") != null || tables.get("SVG ") != null || tables.get("sbix") != null
+                || tables.has("glyf")) {
             outlines = new NoOutlines();
         } else {
             throw new IllegalArgumentException("font has no outlines in a table 'glyf', 'CFF ' or 'CFF2'");
         }
         widths = varies && tables.get("HVAR") != null
                 ? new VariationStore(tables.get("HVAR").ref32(4), at) : null;
+        varyingHeights = varies && tables.get("VVAR") != null
+                ? new VariationStore(tables.get("VVAR").ref32(4), at) : null;
         others = varies && tables.get("MVAR") != null && tables.get("MVAR").ref16(10) != null
                 ? new VariationStore(tables.get("MVAR").ref16(10), at) : null;
         colr = tables.get("COLR") == null || tables.get("CPAL") == null ? null
                 : new Colr(tables.get("COLR"), tables.get("CPAL"), outlines, at);
         svg = tables.get("SVG ") == null ? null : new SvgTable(tables.get("SVG "));
         pictures = pictures(tables, metrics.glyphCount(), unitsPerEm);
-        gdef = new Gdef(tables.get("GDEF"), at);
+        boolean wrong = Gdef.isWrong(tables.get("GDEF"), tables.get("GSUB"), tables.get("GPOS"));
+        gdef = new Gdef(wrong ? null : tables.get("GDEF"), at);
         gsub = tables.get("GSUB") == null ? null : new Layout(tables.get("GSUB"), 7, at);
         gpos = tables.get("GPOS") == null ? null : new Layout(tables.get("GPOS"), 9, at);
     }
@@ -99,7 +107,7 @@ public final class Font {
         return tables.get("sbix") == null ? null : new Pictures.Sbix(tables.get("sbix"), glyphCount, unitsPerEm);
     }
 
-    /** Of fonts that have only pictures. */
+    /** Of fonts that have only pictures, or only glyphs that are empty. */
     private static final class NoOutlines implements Outlines {
         @Override
         public Path outline(int glyph) {
@@ -229,6 +237,41 @@ public final class Font {
         return Double.isNaN(varied) ? width : Variations.round(varied);
     }
 
+    /** How high a glyph is in vertical text; in whole units. */
+    double verticalAdvance(int glyph) {
+        if (heights == null) {
+            return Math.abs(ascent()) + Math.abs(descent());
+        }
+        int height = heights.advance(glyph);
+        if (varyingHeights != null) {
+            return height + Variations.round(varyingHeights.mapped(tables.get("VVAR").ref32(8), glyph));
+        }
+        return outlines instanceof Glyf glyf && glyf.varies() && glyph < glyphCount() ? Math.max(0, Variations.round(glyf.height(glyph)[1])) : height;
+    }
+
+    /** How far above the baseline a glyph starts in vertical text; in whole units. */
+    double verticalOrigin(int glyph) {
+        Bytes vorg = tables.get("VORG");
+        if (vorg != null) {
+            Bytes map = varyingHeights == null ? null : tables.get("VVAR").ref32(20);
+            return Variations.round(Metrics.origin(vorg, glyph) + (map == null ? 0 : varyingHeights.mapped(map, glyph)));
+        }
+        if (heights != null && outlines instanceof Glyf glyf) {
+            return glyph < glyphCount() ? Variations.round(glyf.height(glyph)[0]) : 0;
+        }
+        int[] box = box(glyph);
+        return box[1] + ((int) (Math.abs(ascent()) + Math.abs(descent())) + box[3] - box[1] >> 1);
+    }
+
+    /** The box around a glyph: left, top, right and bottom, rounded; all 0 if there is nothing in it. */
+    int[] box(int glyph) {
+        Paint paint = outlines instanceof NoOutlines && pictures != null ? pictures.paint(glyph) : null;
+        if (paint instanceof Paint.Picture p) {
+            return new int[]{Variations.round(p.x()), Variations.round(p.y() + p.height()), Variations.round(p.x() + p.width()), Variations.round(p.y())};
+        }
+        return outlines.box(glyph);
+    }
+
     /** The outline of a glyph, to be filled by the rule {@code nonzero}; empty for a space. A new one each time. */
     public Path outline(int glyph) throws IllegalArgumentException {
         return outlines.outline(glyph);
@@ -269,7 +312,7 @@ public final class Font {
 
     /** Shapes text in this font, with what it does by default. */
     public Shaper shaper() {
-        return new Shaper(this, null, Map.of());
+        return new Shaper(this, null, Shaper.Direction.BY_TEXT, false, Map.of());
     }
 
     /** To write a smaller font file. It has no characters yet, but knows the features that are on by default. */

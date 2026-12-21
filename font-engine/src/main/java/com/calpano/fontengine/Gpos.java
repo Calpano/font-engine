@@ -8,8 +8,14 @@ final class Gpos extends Rules {
 
     private static final int RIGHT_TO_LEFT = 1;
 
-    Gpos(Layout layout, Gdef gdef) {
+    private final boolean leftwards;
+    private final boolean down;
+
+    /** @param way which way the text goes */
+    Gpos(Layout layout, Gdef gdef, ShapedRun.Way way) {
         super(layout, gdef);
+        leftwards = way == ShapedRun.Way.LEFT;
+        down = way == ShapedRun.Way.DOWN;
     }
 
     @Override
@@ -18,7 +24,7 @@ final class Gpos extends Rules {
     }
 
     @Override
-    boolean passesNonJoiner() {
+    boolean positions() {
         return true;
     }
 
@@ -46,7 +52,7 @@ final class Gpos extends Rules {
         return size;
     }
 
-    /** Only what counts in horizontal text: shift, and advance to the side. */
+    /** Shift, and advance along the line: in vertical text, that is down. */
     private void move(Glyph g, Bytes base, int record, int format) {
         int[] values = new int[8];
         for (int i = 0, field = record; i < 8; i++) {
@@ -57,7 +63,8 @@ final class Gpos extends Rules {
         }
         g.dx += values[0] + Variations.round(gdef.delta(base, values[4]));
         g.dy += values[1] + Variations.round(gdef.delta(base, values[5]));
-        g.advance += values[2] + Variations.round(gdef.delta(base, values[6]));
+        g.advance += down ? -values[3] - Variations.round(gdef.delta(base, values[7]))
+                : values[2] + Variations.round(gdef.delta(base, values[6]));
     }
 
     private boolean single(Bytes in) {
@@ -149,28 +156,73 @@ final class Gpos extends Rules {
         if (exit == null) {
             return false;
         }
-        previous.advance = Variations.round(anchorX(exit)) + previous.dx;
-        double cut = Variations.round(anchorX(entry)) + g.dx;
-        g.advance -= cut;
-        g.dx -= cut;
-        double rise = Variations.round(anchorY(exit) - anchorY(entry));
-        if ((lookup.flags() & RIGHT_TO_LEFT) != 0) {
-            hang(before, at, -rise);
+        double cut = down ? Variations.round(anchorY(entry)) + g.dy
+                : Variations.round(anchorX(leftwards ? exit : entry)) + (leftwards ? previous : g).dx;
+        if (down) {
+            previous.advance = Variations.round(anchorY(exit)) + previous.dy;
+            g.advance -= cut;
+            g.dy -= cut;
+        } else if (leftwards) {
+            previous.advance -= cut;
+            previous.dx -= cut;
+            g.advance = Variations.round(anchorX(entry)) + g.dx;
         } else {
-            hang(at, before, rise);
+            previous.advance = Variations.round(anchorX(exit)) + previous.dx;
+            g.advance -= cut;
+            g.dx -= cut;
+        }
+        double away = Variations.round(down ? anchorX(entry) - anchorX(exit) : anchorY(entry) - anchorY(exit));
+        if ((lookup.flags() & RIGHT_TO_LEFT) != 0) {
+            hang(before, at, away);
+        } else {
+            hang(at, before, -away);
         }
         at++;
         return true;
     }
 
-    private void hang(int child, int parent, double rise) {
+    /** @param away how far the child is from the parent, across the line */
+    private void hang(int child, int parent, double away) {
+        turn(child, parent);
         Glyph g = line.get(child);
         g.cursive = true;
         g.parent = parent - child;
-        g.dy = rise;
+        across(g, away);
         if (line.get(parent).parent == child - parent) {
             line.get(parent).parent = 0;
+            across(line.get(parent), 0);
         }
+    }
+
+    private void across(Glyph g, double away) {
+        if (down) {
+            g.dx = away;
+        } else {
+            g.dy = away;
+        }
+    }
+
+    private double across(Glyph g) {
+        return down ? g.dx : g.dy;
+    }
+
+    /** If a glyph hangs on another already, that and those it hangs on now hang on it, up to the new parent. */
+    private void turn(int i, int parent) {
+        Glyph g = line.get(i);
+        int distance = g.parent;
+        if (distance == 0 || !g.cursive) {
+            return;
+        }
+        g.parent = 0;
+        int j = i + distance;
+        if (j == parent) {
+            return;
+        }
+        turn(j, parent);
+        Glyph other = line.get(j);
+        across(other, -across(g));
+        other.parent = -distance;
+        other.cursive = true;
     }
 
     /** Puts the mark's anchor on that of the glyph it belongs to, which has one for each class of marks. */
@@ -187,22 +239,35 @@ final class Gpos extends Rules {
             return false;
         }
         Glyph mark = line.get(at);
-        mark.dx = Variations.round(anchorX(anchor) - anchorX(own));
-        mark.dy = Variations.round(anchorY(anchor) - anchorY(own));
+        mark.dx = Variations.round(anchorX(anchor) - anchorX(own)) + (down ? height(parent) : 0);
+        mark.dy = Variations.round(anchorY(anchor) - anchorY(own)) + (down ? 0 : height(parent));
         mark.parent = parent - at;
         mark.cursive = false;
         at++;
         return true;
     }
 
+    /** How far up a glyph is by now, with those it hangs on; or in vertical text, how far to the right. */
+    private double height(int i) {
+        Glyph g = line.get(i);
+        double height = across(g);
+        for (int k = i, steps = 0; g.parent != 0 && g.cursive && steps < line.size(); steps++) {
+            k += g.parent;
+            g = line.get(k);
+            height += across(g);
+        }
+        return height;
+    }
+
     /** The nearest glyph before that is no mark, or -1. */
-    private int baseBefore(Bytes bases) {
+    private int baseBefore(Bytes bases, boolean onLigature) {
         for (int i = at - 1; i >= 0; i--) {
             Glyph g = line.get(i);
-            if (g.isMark() || g.isIgnorable()) {
+            if (g.isMark() || passes(g, false)) {
                 continue;
             }
-            if (bases != null && !startsSequence(i) && Coverage.index(bases, g.id) < 0) {
+            boolean starts = onLigature ? !g.multiplied || g.component == 0 : startsSequence(i);
+            if (!starts && Coverage.index(bases, g.id) < 0) {
                 continue;
             }
             return i;
@@ -223,7 +288,7 @@ final class Gpos extends Rules {
     private boolean markToBase(Bytes in) {
         int mark = Coverage.index(in.ref16(2), line.get(at).id);
         Bytes bases = in.ref16(4);
-        int base = mark < 0 ? -1 : baseBefore(bases);
+        int base = mark < 0 ? -1 : baseBefore(bases, false);
         int row = base < 0 ? -1 : Coverage.index(bases, line.get(base).id);
         return row >= 0 && attach(in, mark, in.from(in.u16(10)), row, base);
     }
@@ -231,7 +296,7 @@ final class Gpos extends Rules {
     private boolean markToLigature(Bytes in) {
         Glyph g = line.get(at);
         int mark = Coverage.index(in.ref16(2), g.id);
-        int base = mark < 0 ? -1 : baseBefore(null);
+        int base = mark < 0 ? -1 : baseBefore(in.ref16(4), true);
         int row = base < 0 ? -1 : Coverage.index(in.ref16(4), line.get(base).id);
         if (row < 0) {
             return false;
@@ -257,7 +322,7 @@ final class Gpos extends Rules {
             return false;
         }
         int before = at - 1;
-        while (before >= 0 && (!counts(line.get(before), lookup.flags() & ~0xE) || line.get(before).isIgnorable())) {
+        while (before >= 0 && (!counts(line.get(before), lookup.flags() & ~0xE) || passes(line.get(before), false))) {
             before--;
         }
         if (before < 0 || !line.get(before).isMark()) {

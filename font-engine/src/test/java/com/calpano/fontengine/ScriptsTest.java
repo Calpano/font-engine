@@ -1,0 +1,141 @@
+package com.calpano.fontengine;
+
+import com.calpano.vectorshapes.api.Affine;
+import com.calpano.vectorshapes.api.Bounds;
+import org.junit.jupiter.api.Test;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
+
+import static com.google.common.truth.Truth.assertThat;
+import static com.google.common.truth.Truth.assertWithMessage;
+
+/** Scripts with rules of their own, and text from right to left. */
+class ScriptsTest {
+
+    private static final Path FONTS = Path.of("src/test/resources/fonts");
+
+    private static Font font(String name) throws IOException {
+        return Font.parse(Files.readAllBytes(FONTS.resolve(name)));
+    }
+
+    private static String glyphs(GlyphRun run) {
+        return run.glyphs().stream()
+                .map(g -> g.glyph() + "," + g.cluster() + "," + (int) g.advance() + "," + (int) g.dx() + "," + (int) g.dy())
+                .collect(Collectors.joining(" "));
+    }
+
+    private static List<String> lines(String name) throws IOException {
+        return Files.readAllLines(FONTS.resolve(name)).stream().filter(l -> !l.startsWith("#")).toList();
+    }
+
+    @Test
+    void shapesAsHarfBuzzDoes() throws IOException {
+        List<String> lines = lines("expected-scripts.tsv");
+        for (String line : lines) {
+            String[] f = line.split("\t");
+            assertWithMessage(line).that(glyphs(font(f[0]).shaper().withLanguage(f[1]).withVertical(f.length > 4).shape(f[2]))).isEqualTo(f[3]);
+        }
+        assertThat(lines).hasSize(28);
+    }
+
+    @Test
+    void smallerFontsShapeTheSame() throws IOException {
+        for (String line : lines("expected-scripts.tsv")) {
+            String[] f = line.split("\t");
+            Font whole = font(f[0]);
+            Font part = Font.parse(whole.subsetter().withText(f[2]).toBytes());
+            GlyphRun want = whole.shaper().withLanguage(f[1]).withVertical(f.length > 4).shape(f[2]);
+            GlyphRun got = part.shaper().withLanguage(f[1]).withVertical(f.length > 4).shape(f[2]);
+            assertWithMessage(line).that(got.path(1000).toString()).isEqualTo(want.path(1000).toString());
+        }
+    }
+
+    @Test
+    void ordersTextAsUnicodeSays() throws IOException {
+        List<String> lines = lines("bidi.txt");
+        for (String line : lines) {
+            assertWithMessage(line).that(BidiFile.check(line)).isNull();
+        }
+        assertThat(lines.size()).isGreaterThan(400);
+    }
+
+    private static String pieces(Font font, Shaper.Direction direction, String text) {
+        return font.shaper().withDirection(direction).pieces(text).stream()
+                .map(p -> text.substring(p.start(), p.end()) + ":" + p.level() + ":" + (p.script() == null ? "" : p.script().tag()))
+                .collect(Collectors.joining("|"));
+    }
+
+    @Test
+    void cutsTextByScriptAndDirection() throws IOException {
+        Font font = font("hebrew.ttf");
+        assertThat(pieces(font, Shaper.Direction.BY_TEXT, "")).isEmpty();
+        assertThat(pieces(font, Shaper.Direction.BY_TEXT, "12, 3")).isEqualTo("12, 3:0:");
+        assertThat(pieces(font, Shaper.Direction.BY_TEXT, "1 ab (я) c.")).isEqualTo("1 ab (:0:latn|я:0:cyrl|) c.:0:latn");
+        assertThat(pieces(font, Shaper.Direction.BY_TEXT, "ab אב 12 c")).isEqualTo("ab :0:latn|אב :1:hebr|12:2:hebr| :0:hebr|c:0:latn");
+        assertThat(pieces(font, Shaper.Direction.BY_TEXT, "אב 12 c")).isEqualTo("אב :1:hebr|12:2:hebr| :1:hebr|c:2:latn");
+        assertThat(pieces(font, Shaper.Direction.RIGHT_TO_LEFT, "ab.")).isEqualTo("ab:2:latn|.:1:latn");
+        assertThat(pieces(font, Shaper.Direction.LEFT_TO_RIGHT, "אב.")).isEqualTo("אב:1:hebr|.:0:hebr");
+        assertThat(pieces(font, Shaper.Direction.BY_TEXT, "日本のカナ")).isEqualTo("日本:0:hani|のカナ:0:kana");
+        assertThat(pieces(font, Shaper.Direction.BY_TEXT, "س ١٢")).isEqualTo("س :1:arab|١٢:2:arab");
+    }
+
+    @Test
+    void glyphsAreInTheOrderInWhichTheyAreSeen() throws IOException {
+        Font font = font("hebrew.ttf");
+        assertThat(font.shape("ע א").glyphs().stream().map(PlacedGlyph::cluster).toList()).containsExactly(2, 1, 0).inOrder();
+        GlyphRun run = font.shape("(א");
+        assertThat(run.glyphs().get(1).glyph()).isEqualTo(font.glyph(')'));
+    }
+
+    @Test
+    void verticalLinesTurnWhatDoesNotStand() throws IOException {
+        Font font = font("japanese.ttf");
+        GlyphRun run = font.shaper().withVertical(true).shape("東A1「京」…");
+        assertThat(run.vertical()).isTrue();
+        assertThat(run.glyphs().stream().map(PlacedGlyph::turned).toList())
+                .containsExactly(false, true, true, false, false, false, true).inOrder();
+        PlacedGlyph a = run.glyphs().get(1);
+        assertThat(a.advance()).isEqualTo(font.advance(a.glyph()));
+        assertThat(a.dx()).isEqualTo(-(font.ascent() + font.descent()) / 2);
+        assertThat(run.glyphs().get(0).advance()).isEqualTo(1000);
+        assertThat(run.glyphs().get(3).glyph()).isNotEqualTo(font.glyph('「'));
+        Bounds box = run.path(10, 100, 20).bounds(Affine.IDENTITY, com.calpano.vectorshapes.api.Path.Curves.EXACT, com.calpano.vectorshapes.api.Path.Arcs.EXACT);
+        assertThat(box.left()).isAtLeast(94);
+        assertThat(box.right()).isAtMost(106);
+        assertThat(box.top()).isAtLeast(20);
+        assertThat(box.bottom()).isAtMost(20 + run.width(10));
+        assertThat(font.shape("東A").vertical()).isFalse();
+        assertThat(font("hebrew.ttf").shaper().withVertical(true).shape("א").glyphs().get(0).turned()).isTrue();
+    }
+
+    /** Whatever is in a font, and in a text, shaping ends, and says so if it cannot go on. */
+    @Test
+    void refusesBrokenFonts() throws IOException {
+        java.util.Random random = new java.util.Random(2);
+        List<String> lines = lines("expected-scripts.tsv");
+        for (String line : lines) {
+            String[] f = line.split("\t");
+            byte[] good = Files.readAllBytes(FONTS.resolve(f[0]));
+            for (int i = 0; i < 250; i++) {
+                byte[] bad = Arrays.copyOf(good, good.length);
+                for (int k = 0; k < 12; k++) {
+                    bad[random.nextInt(bad.length)] = (byte) random.nextInt();
+                }
+                StringBuilder text = new StringBuilder(f[2]);
+                for (int k = 0; k < 4; k++) {
+                    text.insert(random.nextInt(text.length()), f[2].charAt(random.nextInt(f[2].length())));
+                }
+                try {
+                    Font.parse(bad).shaper().withVertical(i % 2 == 1).shape(text.toString()).path(10);
+                } catch (IllegalArgumentException expected) {
+                    assertThat(expected).hasMessageThat().isNotEmpty();
+                }
+            }
+        }
+    }
+}

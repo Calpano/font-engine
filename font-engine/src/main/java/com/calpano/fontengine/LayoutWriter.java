@@ -7,9 +7,8 @@ import java.util.Set;
 /** Writes {@code GSUB} or {@code GPOS} for a part of the glyphs, and says before which glyphs its rules may lead to. */
 final class LayoutWriter {
 
-    private static final int DEEPEST = 10;
-    /** How many times rules may be followed, against broken fonts whose rules multiply. */
-    private static final int MOST = 2_000_000;
+    private static final int DEEPEST = 64;
+    private static final int MOST_GLYPHS = 65536;
 
     private final Bytes table;
     private final boolean places;
@@ -23,7 +22,8 @@ final class LayoutWriter {
     private final int[] now;
     private GlyphSet glyphs;
     private StoreWriter store;
-    private int followed;
+    /** By lookup, a bit for each glyph with which it was followed since the last start over; null for none. */
+    private int[][] followed;
 
     /**
      * @param places whether this is {@code GPOS}
@@ -192,6 +192,7 @@ final class LayoutWriter {
         int before = -1;
         while (before != set.count()) {
             before = set.count();
+            followed = new int[first.length][];
             for (int i = 0; i < first.length; i++) {
                 if (first[i]) {
                     close(i, set.all(), 0);
@@ -218,14 +219,31 @@ final class LayoutWriter {
         return array;
     }
 
-    /** @param among the glyphs that the lookup may meet */
-    private void close(int index, int[] among, int depth) {
+    /** Those with which the lookup was not followed yet. */
+    private int[] fresh(int index, int[] among) {
+        if (followed[index] == null) {
+            followed[index] = new int[MOST_GLYPHS / 32];
+        }
+        List<Integer> fresh = new ArrayList<>();
+        for (int glyph : among) {
+            int bit = 1 << (glyph & 31);
+            if ((followed[index][glyph >> 5] & bit) == 0) {
+                followed[index][glyph >> 5] |= bit;
+                fresh.add(glyph);
+            }
+        }
+        return array(fresh);
+    }
+
+    /** @param all the glyphs that the lookup may meet */
+    private void close(int index, int[] all, int depth) {
         Layout.Lookup lookup = depth > DEEPEST ? null : layout.lookup(index);
         if (lookup == null) {
             return;
         }
-        if (++followed > MOST) {
-            throw new IllegalArgumentException("the font has rules that lead to too many others");
+        int[] among = fresh(index, all);
+        if (among.length == 0) {
+            return;
         }
         for (Bytes in : lookup.parts()) {
             if (isContext(lookup.type())) {

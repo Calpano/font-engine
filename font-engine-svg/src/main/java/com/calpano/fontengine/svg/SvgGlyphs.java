@@ -14,6 +14,7 @@ import com.calpano.vectorshapes.value.IColor;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -58,42 +59,40 @@ public final class SvgGlyphs {
      *
      * @param to       must be in its drawing already, if that has other text, so that no id is used twice
      * @param size     the font size
-     * @param x        where the text starts
-     * @param baseline the y of the line on which the letters stand
+     * @param x        where the text starts; of vertical text, its middle
+     * @param baseline the y of the line on which the letters stand; of vertical text, where it starts at the top
      */
     public SvgG add(IContainer<?> to, GlyphRun run, double size, double x, double baseline) throws IllegalArgumentException {
         Font font = run.font();
         int colors = palette < font.palettes() ? palette : 0;
         SvgG group = to.addG();
         group.fill(textColor);
-        double scale = size / font.unitsPerEm();
+        List<Affine> at = run.places(size, x, baseline);
         Ids ids = new Ids(idPrefix, group);
         Map<Integer, SvgG> drawn = new HashMap<>();
-        Map<Integer, double[]> places = new HashMap<>();
+        Map<Integer, Affine> places = new HashMap<>();
         Path plain = new Path();
-        double pen = 0;
-        for (PlacedGlyph g : run.glyphs()) {
-            double left = x + (pen + g.dx()) * scale;
-            double foot = baseline - g.dy() * scale;
-            pen += g.advance();
+        for (int i = 0; i < at.size(); i++) {
+            PlacedGlyph g = run.glyphs().get(i);
+            int key = g.turned() ? -g.glyph() : g.glyph();
             if (!font.isColored(g.glyph())) {
-                plain.append(font.outline(g.glyph()).transformed(new Affine(scale, 0, 0, -scale, left, foot)));
+                plain.append(font.outline(g.glyph()).transformed(at.get(i)));
                 continue;
             }
             plain = flushed(plain, group);
-            SvgG first = drawn.get(g.glyph());
+            SvgG first = drawn.get(key);
             if (first == null) {
                 ColorGlyph color = font.colorGlyph(g.glyph(), colors);
                 SvgG glyph = group.addG();
-                new PaintWriter(ids, textColor).write(color, new Affine(scale, 0, 0, -scale, left, foot), font.unitsPerEm(), glyph);
-                drawn.put(g.glyph(), glyph);
-                places.put(g.glyph(), new double[]{left, foot});
+                new PaintWriter(ids, textColor).write(color, at.get(i), font.unitsPerEm(), glyph);
+                drawn.put(key, glyph);
+                places.put(key, at.get(i));
             } else if (!first.childElements().isEmpty()) {
                 if (first.id() == null) {
                     first.id(ids.next());
                 }
-                double[] place = places.get(g.glyph());
-                group.addUse(first).x(left - place[0]).y(foot - place[1]);
+                Affine place = places.get(key);
+                group.addUse(first).x(at.get(i).e() - place.e()).y(at.get(i).f() - place.f());
             }
         }
         flushed(plain, group);

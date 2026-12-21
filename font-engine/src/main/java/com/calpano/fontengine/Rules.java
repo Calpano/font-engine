@@ -15,8 +15,6 @@ abstract class Rules {
     private static final int LONGEST = 64;
     /** How many steps a line may take per glyph, against fonts that never end. */
     private static final int EFFORT = 4096;
-    private static final int JOINER = 0x200D;
-    private static final int NON_JOINER = 0x200C;
 
     final Layout layout;
     final Gdef gdef;
@@ -24,8 +22,12 @@ abstract class Rules {
     /** Where we are in the line. */
     int at;
     Lookup lookup;
-    /** What the feature is set to, which chooses among alternatives. */
-    int value;
+    /** For which glyphs the lookup is, and how. */
+    Plan.Step step;
+    /** Only asks whether a rule would be applied to these glyphs, if they were all there is. */
+    private int[] trial;
+    /** In that case, only counts rules that do not look at what is around. */
+    private boolean bare;
     private int depth;
     private int effort;
 
@@ -43,17 +45,16 @@ abstract class Rules {
 
     abstract boolean isBackwards(int type);
 
-    final void run(List<Glyph> glyphs, int[] values) {
+    final void run(List<Glyph> glyphs, List<Plan.Step> steps) {
         line = glyphs;
         effort = EFFORT * (glyphs.size() + 16);
-        for (int i = 0; i < values.length; i++) {
-            Lookup next = values[i] == 0 ? null : layout.lookup(i);
-            if (next == null) {
+        for (Plan.Step next : steps) {
+            lookup = layout.lookup(next.lookup);
+            step = next;
+            if (lookup == null) {
                 continue;
             }
-            lookup = next;
-            value = values[i];
-            if (isBackwards(next.type())) {
+            if (isBackwards(lookup.type())) {
                 for (at = line.size() - 1; at >= 0; at--) {
                     applyHere();
                 }
@@ -69,7 +70,12 @@ abstract class Rules {
     }
 
     private boolean applyHere() {
-        if (--effort < 0 || !counts(line.get(at), lookup.flags())) {
+        Glyph g = line.get(at);
+        return (g.mask & step.mask) != 0 && counts(g, lookup.flags()) && applyParts();
+    }
+
+    private boolean applyParts() {
+        if (--effort < 0) {
             return false;
         }
         for (Bytes part : lookup.parts()) {
@@ -78,6 +84,34 @@ abstract class Rules {
             }
         }
         return false;
+    }
+
+    /** Whether one of the lookups would do something with these glyphs. */
+    final boolean would(List<Plan.Step> steps, int[] glyphs, boolean withoutContext) {
+        trial = glyphs;
+        bare = withoutContext;
+        effort = EFFORT;
+        boolean found = false;
+        for (int i = 0; i < steps.size() && !found; i++) {
+            lookup = layout.lookup(steps.get(i).lookup);
+            found = lookup != null && applyParts();
+        }
+        trial = null;
+        return found;
+    }
+
+    /** Whether it is only asked if the first glyph, which is known to fit, is all that the rule replaces. */
+    final boolean isTrial() {
+        return trial != null;
+    }
+
+    final boolean isTrialOfOne() {
+        return trial.length == 1;
+    }
+
+    /** The glyph we are at. */
+    final int here() {
+        return trial != null ? trial[0] : line.get(at).id;
     }
 
     /** Whether a lookup with these flags sees the glyph. */
@@ -108,15 +142,16 @@ abstract class Rules {
      * @param test    null if any will do
      * @param context whether it is only looked at, and not itself part of what is replaced
      */
-    final int next(int from, int step, Test test, boolean context) {
-        for (int i = from + step; i >= 0 && i < line.size(); i += step) {
+    final int next(int from, int direction, Test test, boolean context) {
+        int syllable = step.syllable && !positions() ? line.get(at).syllable : 0;
+        for (int i = from + direction; i >= 0 && i < line.size(); i += direction) {
             Glyph g = line.get(i);
             if (!counts(g, lookup.flags())) {
                 continue;
             }
-            boolean maybe = g.isIgnorable() && (context || passesNonJoiner() || g.character != NON_JOINER);
-            boolean fits = test == null ? !maybe : test.fits(g.id);
-            if (fits) {
+            boolean maybe = passes(g, context);
+            boolean seen = (context || (g.mask & step.mask) != 0) && (syllable == 0 || syllable == g.syllable);
+            if (seen && (test == null ? !maybe : test.fits(g.id))) {
                 return i;
             }
             if (!maybe) {
@@ -126,15 +161,32 @@ abstract class Rules {
         return -1;
     }
 
-    /** Whether the character that forbids ligatures is only in the way of those. */
-    abstract boolean passesNonJoiner();
+    /** Whether it is one of the invisible characters that are only seen by rules that ask for them. */
+    final boolean passes(Glyph g, boolean context) {
+        return g.isIgnorable()
+                && (!g.isNonJoiner() || positions() || context && step.passesNonJoiner)
+                && (!g.isJoiner() || context || step.passesJoiner)
+                && (!g.hidden || positions());
+    }
+
+    /** Whether this moves glyphs, and does not replace them. */
+    abstract boolean positions();
 
     /** Matches glyphs from {@link #at} on, the first of which is known to fit; {@code tests} are for those after it. */
     final boolean matches(int count, Tests tests) {
         if (count > LONGEST || count < 1) {
             return false;
         }
+        if (trial != null) {
+            boolean fits = count == trial.length;
+            for (int i = 1; i < count && fits; i++) {
+                fits = tests.test(i).fits(trial[i]);
+            }
+            return fits;
+        }
         Glyph first = line.get(at);
+        boolean firstHangs = first.ligature != 0 && first.component != 0;
+        boolean free = false;
         matched[0] = at;
         int here = at;
         for (int i = 1; i < count; i++) {
@@ -143,9 +195,14 @@ abstract class Rules {
                 return false;
             }
             Glyph g = line.get(here);
-            boolean firstHangs = first.ligature != 0 && first.component != 0;
-            if (firstHangs ? g.ligature != first.ligature || g.component != first.component
-                    : g.ligature != 0 && g.component != 0 && g.ligature != first.ligature) {
+            if (firstHangs) {
+                if (!free && (g.ligature != first.ligature || g.component != first.component)) {
+                    free = isLigaturePassed(first.ligature);
+                    if (!free) {
+                        return false;
+                    }
+                }
+            } else if (g.ligature != 0 && g.component != 0 && g.ligature != first.ligature) {
                 return false;
             }
             matched[i] = here;
@@ -154,11 +211,24 @@ abstract class Rules {
         return true;
     }
 
+    /** Whether the lookup does not see the ligature on which the glyph we are at hangs. */
+    private boolean isLigaturePassed(int ligature) {
+        for (int i = at - 1; i >= 0 && line.get(i).ligature == ligature; i--) {
+            if (line.get(i).component == 0) {
+                return !counts(line.get(i), lookup.flags());
+            }
+        }
+        return false;
+    }
+
     interface Tests {
         Test test(int i);
     }
 
     private boolean around(int from, int step, int count, Tests tests) {
+        if (trial != null) {
+            return !bare || count == 0;
+        }
         int here = from;
         for (int i = 0; i < count; i++) {
             here = next(here, step, tests.test(i), true);
@@ -171,7 +241,7 @@ abstract class Rules {
 
     /** Rules by glyphs, by classes, or by one set of glyphs for each place; with a look around, or without. */
     final boolean contextual(Bytes in, boolean chained) {
-        int glyph = line.get(at).id;
+        int glyph = here();
         int format = in.u16(0);
         if (format == 3) {
             return chained ? chainedSets(in, glyph) : plainSets(in, glyph);
@@ -256,11 +326,13 @@ abstract class Rules {
 
     /** Applies other lookups at places of the match, whose number of glyphs may change by that. */
     private boolean applied(int count, Bytes in, int records, int n) {
+        if (trial != null) {
+            return true;
+        }
         int[] places = new int[LONGEST + 1];
         System.arraycopy(matched, 0, places, 0, count);
         int end = matchEnd;
         Lookup outer = lookup;
-        int outerValue = value;
         for (int r = 0; r < n && depth < DEEPEST; r++) {
             int place = in.u16(records + 4 * r);
             Lookup inner = layout.lookup(in.u16(records + 4 * r + 2));
@@ -270,12 +342,10 @@ abstract class Rules {
             int before = line.size();
             at = places[place];
             lookup = inner;
-            value = 1;
             depth++;
-            applyHere();
+            applyParts();
             depth--;
             lookup = outer;
-            value = outerValue;
             int delta = line.size() - before;
             if (delta == 0) {
                 continue;

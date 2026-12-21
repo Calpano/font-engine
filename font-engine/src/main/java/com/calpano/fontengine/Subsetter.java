@@ -12,7 +12,7 @@ import java.util.TreeSet;
  * Writes a smaller font file with only some characters, that shapes and draws their text as the whole font does. Immutable.
  *
  * <p>The new font is a TTF or OTF file. A variable font stays variable on all its axes, whatever {@link Font#withAxes} has
- * set. Left out are hinting, tables for vertical text, and glyph names.
+ * set. Left out are hinting and glyph names, and heights for vertical text if no character stands upright in that.
  *
  * <p>Whether a font may be changed and passed on is up to its license. Many under the SIL Open Font License reserve their name:
  * a changed font must have another one.
@@ -35,8 +35,8 @@ public final class Subsetter {
     }
 
     /**
-     * Keeps the characters of this text too, and what its letters with marks are composed to. Those the font does not have
-     * are left out.
+     * Keeps the characters of this text too, and what its letters with marks, or its Korean letters, are composed to. Those
+     * the font does not have are left out.
      */
     public Subsetter withText(String text) {
         Set<Integer> more = new TreeSet<>(characters);
@@ -45,10 +45,10 @@ public final class Subsetter {
             int c = text.codePointAt(i);
             i += Character.charCount(c);
             letter.add(c);
-            if (i == text.length() || !Unicode.isMark(text.codePointAt(i))) {
+            if (i == text.length() || !Unicode.isMark(text.codePointAt(i)) && !HangulShaper.continues(text.codePointAt(i))) {
                 if (letter.size() > 1) {
                     for (int part : List.copyOf(letter)) {
-                        takeApart(part, letter);
+                        takeApart(part, letter, false, false);
                     }
                     Unicode.compose(letter);
                 }
@@ -101,6 +101,7 @@ public final class Subsetter {
         if (pictures != null) {
             pictures.close(all);
         }
+        boolean empty = tables.has("glyf") && tables.get("glyf") == null;
         boolean trueType = tables.get("glyf") != null;
         if (trueType) {
             GlyfWriter.close(font, tables, all);
@@ -118,6 +119,13 @@ public final class Subsetter {
             Bytes in = tables.get(tag);
             out.put(tag, new CffWriter(in, new Cff(in, new double[0]), all).write());
         }
+        if (empty) {
+            out.put("glyf", new byte[0]);
+            out.put("loca", new byte[2 * all.all().length + 2]);
+            Block head = new Block().copy(tables.need("head"));
+            head.set16(50, 0);
+            out.put("head", head.toBytes());
+        }
         put(out, "SVG ", svg == null ? null : svg.write(all));
         if (pictures instanceof Pictures.Sbix sbix) {
             out.put("sbix", sbix.write(all));
@@ -128,6 +136,12 @@ public final class Subsetter {
         }
         out.put("cmap", cmap(kept, all));
         metrics(all, trueType, out);
+        for (int c : kept) {
+            if (Vertical.isUpright(c)) {
+                heights(all, out);
+                break;
+            }
+        }
         kern(all, out);
         others(kept, out);
         return file(out, !out.containsKey("CFF ") && !out.containsKey("CFF2"));
@@ -146,11 +160,25 @@ public final class Subsetter {
         if (characters.contains(0x2011)) {
             wanted.add(0x2010);
         }
+        boolean syllables = false;
         for (int c : characters) {
-            if (font.glyph(c) == 0) {
-                takeApart(c, wanted);
-            }
+            syllables |= ScriptShaper.hasSyllables(Unicode.script(c));
         }
+        boolean marks = syllables;
+        for (int c : characters) {
+            takeApart(c, wanted, font.glyph(c) != 0, syllables);
+            wanted.add(Unicode.mirrored(c));
+            if (font.gsub() == null || font.gsub().feature(Vertical.FEATURE) == null) {
+                wanted.add(Vertical.form(c));
+            }
+            marks |= Unicode.isMark(c);
+        }
+        if (marks) {
+            wanted.add(Unicode.DOTTED_CIRCLE);
+        }
+        ArabicShaper.addForms(font, wanted);
+        HebrewShaper.addForms(wanted);
+        ThaiShaper.addForms(wanted);
         Set<Integer> there = new TreeSet<>();
         for (int c : wanted) {
             if (font.glyph(c) != 0 || Unicode.isVariationSelector(c)) {
@@ -160,20 +188,34 @@ public final class Subsetter {
         return there;
     }
 
-    private static void takeApart(int c, Set<Integer> to) {
-        int[] parts = Unicode.decomposed(c);
+    /**
+     * Adds the parts of a character.
+     *
+     * @param has       whether the font has the character: then only the shapers of some scripts take it apart
+     * @param syllables whether the text has such scripts, which matters for symbols that go with any
+     */
+    private static void takeApart(int c, Set<Integer> to, boolean has, boolean syllables) {
+        int[] parts = KhmerShaper.parts(c);
+        Script script = parts == null && has ? Unicode.script(c) : null;
+        if (script == Script.LATIN || script == Script.GREEK || script == Script.CYRILLIC || script == Script.HAN) {
+            return;
+        }
+        parts = parts != null ? parts : script == null && has && !syllables ? null : Unicode.decomposed(c);
         if (parts != null) {
-            to.add(parts[1]);
-            takeApart(parts[1], to);
-            if (parts[2] != 0) {
-                to.add(parts[2]);
+            to.add(parts[0]);
+            if (parts[0] != KhmerShaper.VOWEL_E) {
+                takeApart(parts[0], to, has, syllables);
+            }
+            if (parts[1] != 0) {
+                to.add(parts[1]);
             }
         }
     }
 
     /** @param glyphs only those that text leads to, not parts of others */
     private void layout(LayoutWriter gsub, LayoutWriter gpos, GlyphSet glyphs, Map<String, byte[]> out) {
-        Bytes gdef = tables.get("GDEF");
+        boolean wrong = Gdef.isWrong(tables.get("GDEF"), tables.get("GSUB"), tables.get("GPOS"));
+        Bytes gdef = wrong ? null : tables.get("GDEF");
         Bytes in = gdef == null || gdef.u16(2) < 3 ? null : gdef.ref32(14);
         StoreWriter store = in == null ? null : new StoreWriter(in);
         if (gsub != null) {
@@ -320,22 +362,7 @@ public final class Subsetter {
 
     private void metrics(GlyphSet glyphs, boolean trueType, Map<String, byte[]> out) {
         int[] all = glyphs.all();
-        Metrics metrics = font.metrics();
-        int full = all.length;
-        while (full > 1 && metrics.advance(all[full - 1]) == metrics.advance(all[full - 2])) {
-            full--;
-        }
-        Block hmtx = new Block();
-        for (int i = 0; i < all.length; i++) {
-            if (i < full) {
-                hmtx.u16(metrics.advance(all[i]));
-            }
-            hmtx.u16(metrics.leftBearing(all[i]));
-        }
-        out.put("hmtx", hmtx.toBytes());
-        Block hhea = new Block().copy(tables.need("hhea"));
-        hhea.set16(34, full);
-        out.put("hhea", hhea.toBytes());
+        metrics(font.metrics(), all, "hhea", "hmtx", out);
         Block maxp = new Block().copy(tables.need("maxp"));
         maxp.set16(4, all.length);
         if (trueType && maxp.size() >= 32) {
@@ -348,14 +375,67 @@ public final class Subsetter {
         Bytes hvar = tables.get("HVAR");
         if (hvar != null && hvar.ref32(4) != null) {
             StoreWriter store = new StoreWriter(hvar.ref32(4));
-            Bytes map = hvar.ref32(8);
-            Block indices = new Block().u8(0).u8(0x3F).u16(all.length);
-            for (int glyph : all) {
-                int index = map == null ? glyph : VariationStore.entry(map, glyph);
-                int inner = store.use(index >>> 16, index & 0xFFFF);
-                indices.i32(inner < 0 ? -1 : index & 0xFFFF0000 | inner);
-            }
+            Block indices = indices(hvar.ref32(8), all, store);
             out.put("HVAR", new Block().i32(0x10000).link(4, store.block()).link(4, indices).i32(0).i32(0).pack());
+        }
+    }
+
+    /** Writes how wide, or high, these glyphs are; the last ones share a value. */
+    private void metrics(Metrics metrics, int[] all, String head, String tag, Map<String, byte[]> out) {
+        int full = all.length;
+        while (full > 1 && metrics.advance(all[full - 1]) == metrics.advance(all[full - 2])) {
+            full--;
+        }
+        Block values = new Block();
+        for (int i = 0; i < all.length; i++) {
+            if (i < full) {
+                values.u16(metrics.advance(all[i]));
+            }
+            values.u16(metrics.leftBearing(all[i]));
+        }
+        out.put(tag, values.toBytes());
+        Block first = new Block().copy(tables.need(head));
+        first.set16(34, full);
+        out.put(head, first.toBytes());
+    }
+
+    /** For each glyph, which changes it has in the store. */
+    private static Block indices(Bytes map, int[] all, StoreWriter store) {
+        Block indices = new Block().u8(0).u8(0x3F).u16(all.length);
+        for (int glyph : all) {
+            int index = map == null ? glyph : VariationStore.entry(map, glyph);
+            int inner = store.use(index >>> 16, index & 0xFFFF);
+            indices.i32(inner < 0 ? -1 : index & 0xFFFF0000 | inner);
+        }
+        return indices;
+    }
+
+    /** For vertical text: how high the glyphs are, and where they start. */
+    private void heights(GlyphSet glyphs, Map<String, byte[]> out) {
+        int[] all = glyphs.all();
+        Metrics heights = Metrics.heights(tables, font.glyphCount());
+        if (heights == null) {
+            return;
+        }
+        metrics(heights, all, "vhea", "vmtx", out);
+        Bytes vorg = tables.get("VORG");
+        if (vorg != null) {
+            Block origins = new Block();
+            int usual = vorg.i16(4);
+            for (int i = 0; i < all.length; i++) {
+                int own = Metrics.origin(vorg, all[i]);
+                if (own != usual) {
+                    origins.u16(i).u16(own & 0xFFFF);
+                }
+            }
+            out.put("VORG", new Block().i32(0x10000).u16(usual & 0xFFFF).u16(origins.size() / 4).copy(origins).toBytes());
+        }
+        Bytes vvar = tables.get("VVAR");
+        if (vvar != null && vvar.ref32(4) != null) {
+            StoreWriter store = new StoreWriter(vvar.ref32(4));
+            Block advances = indices(vvar.ref32(8), all, store);
+            Block origins = vvar.ref32(20) == null ? null : indices(vvar.ref32(20), all, store);
+            out.put("VVAR", new Block().i32(0x10000).link(4, store.block()).link(4, advances).i32(0).i32(0).link(4, origins).pack());
         }
     }
 
@@ -366,7 +446,12 @@ public final class Subsetter {
         }
         Block tables = new Block();
         int count = 0;
-        for (Bytes part : Kern.tables(in)) {
+        for (Kern.Part table : Kern.parts(in)) {
+            if (table.classes()) {
+                count += classes(table, glyphs, tables);
+                continue;
+            }
+            Bytes part = table.in().from(table.header());
             Block pairs = new Block();
             int n = part.u16(0);
             for (int i = 0; i < n && 14 + 6 * i <= part.length(); i++) {
@@ -375,21 +460,47 @@ public final class Subsetter {
                     pairs.u16(glyphs.now(part.u16(at))).u16(glyphs.now(part.u16(at + 2))).u16(part.u16(at + 4));
                 }
             }
-            int left = pairs.size() / 6;
-            if (left > 0) {
-                int power = 1;
-                int log = 0;
-                while (2 * power <= left) {
-                    power *= 2;
-                    log++;
-                }
-                tables.i32(16 + pairs.size()).u16(0).u16(0).u16(left).u16(6 * power).u16(log).u16(6 * (left - power)).copy(pairs);
-                count++;
-            }
+            count += pairs(pairs, tables);
         }
         if (count > 0) {
             out.put("kern", kern(tables, count));
         }
+    }
+
+    /** Adds a table with these pairs, if there are any, and returns how many tables that are. */
+    private static int pairs(Block pairs, Block tables) {
+        int left = pairs.size() / 6;
+        if (left == 0) {
+            return 0;
+        }
+        int power = 1;
+        int log = 0;
+        while (2 * power <= left) {
+            power *= 2;
+            log++;
+        }
+        tables.i32(16 + pairs.size()).u16(0).u16(0).u16(left).u16(6 * power).u16(log).u16(6 * (left - power)).copy(pairs);
+        return 1;
+    }
+
+    /** Classes of glyphs become pairs, in as many tables as these need. */
+    private int classes(Kern.Part table, GlyphSet glyphs, Block tables) {
+        int count = 0;
+        Block pairs = new Block();
+        for (int left = 0; left < font.glyphCount(); left++) {
+            for (int right = 0; glyphs.has(left) && right < font.glyphCount(); right++) {
+                int kern = glyphs.has(right) ? table.kern(left, right) : 0;
+                if (kern == 0) {
+                    continue;
+                }
+                pairs.u16(glyphs.now(left)).u16(glyphs.now(right)).u16(kern & 0xFFFF);
+                if (pairs.size() == 6 * 0xFFFF) {
+                    count += pairs(pairs, tables);
+                    pairs = new Block();
+                }
+            }
+        }
+        return count + pairs(pairs, tables);
     }
 
     /** With 16 bit lengths, as all programs read them, if that is enough; else as Apple has it, with 32 bits. */

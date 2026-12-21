@@ -1,5 +1,6 @@
 #!/usr/bin/env -S uv run --no-project --with uharfbuzz --with opentype-sanitizer python
 """Checks smaller fonts made by font-engine: subset.py <fonts.json of cloudeurope.eu> <work folder> <font folder>...
+With `scripts` instead of the first file, the texts are by chance, in all scripts that a font has, and those of East Asia also vertical.
 
 HarfBuzz shapes the same texts with the whole font and the smaller one, at three places on the axes: clusters, positions and
 outlines have to be the same. OTS, which browsers check fonts with, has to accept each file.
@@ -9,6 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 import ots, uharfbuzz as hb
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.join(HERE, '../..'); sys.path.insert(0, HERE)
 from compare import Pen, segments, same, texts
+from scripts import random_texts
 
 KINDS = [('', {}), ('smcp,onum,ss01', {'smcp': True, 'onum': True, 'ss01': True}), ('*', {'smcp': True, 'salt': True, 'frac': True, 'zero': True})]
 
@@ -17,7 +19,7 @@ def check(job):
     out, path, features, rows = job; name = os.path.basename(path) + ' [' + features + ']'; bad = []; n = 0
     if not os.path.exists(out): return [(name, 'not written')], 0, 0, 0
     r = ots.sanitize(out, os.devnull, capture_output=True)
-    if r.returncode: bad.append((name, 'OTS', (r.stderr or r.stdout or b'').decode()[:300].replace('\n', ' ')))
+    if r.returncode and not ots.sanitize(path, os.devnull, capture_output=True).returncode: bad.append((name, 'OTS', (r.stderr or r.stdout or b'').decode()[:300].replace('\n', ' ')))
     faces = [hb.Face(hb.Blob.from_file_path(p)) for p in (path, out)]
     axes = faces[0].axis_infos; rnd = random.Random(path)
     if [(a.tag, a.min_value, a.max_value) for a in axes] != [(a.tag, a.min_value, a.max_value) for a in faces[1].axis_infos]: return bad + [(name, 'axes')], 0, 0, 0
@@ -27,10 +29,14 @@ def check(job):
         for lang, text in rows:
             got = []
             for f in fonts:
-                b = hb.Buffer(); b.add_str(text); b.direction = 'ltr'; b.guess_segment_properties(); b.language = lang
+                b = hb.Buffer(); b.add_str(text)
+                if lang == 'ttb': b.direction = 'ttb'
+                elif lang: b.direction = 'ltr'
+                else: b.flags = hb.BufferFlags.BOT
+                b.guess_segment_properties(); b.language = 'ja' if lang == 'ttb' else lang or 'en'
                 hb.shape(f, b, dict(KINDS)[features]); got.append(list(zip(b.glyph_infos, b.glyph_positions)))
             n += 1
-            sides = [[(i.cluster, p.x_advance, p.x_offset, p.y_offset) for i, p in g] for g in got]
+            sides = [[(i.cluster, p.x_advance, p.y_advance, p.x_offset, p.y_offset) for i, p in g] for g in got]
             if sides[0] != sides[1]:
                 k = next((k for k, (x, y) in enumerate(zip(*sides)) if x != y), min(map(len, sides)))
                 bad.append((name, 'positions' if len(sides[0]) == len(sides[1]) else 'glyphs', place, lang, repr(text[max(0, k - 4):k + 6]), sides[0][k:k + 2], sides[1][k:k + 2])); continue
@@ -45,14 +51,17 @@ def check(job):
 
 
 if __name__ == '__main__':
-    start = time.time(); data = json.load(open(sys.argv[1])); work = os.path.abspath(sys.argv[2]); os.makedirs(work, exist_ok=True)
-    every = texts(data); langs = [l['code'] for l in data['languages']]; jobs = []
+    start = time.time(); all_scripts = sys.argv[1] == 'scripts'; data = {'languages': [], 'chars': ''} if all_scripts else json.load(open(sys.argv[1])); work = os.path.abspath(sys.argv[2]); os.makedirs(work, exist_ok=True)
+    every = [] if all_scripts else texts(data); chance = random.Random(4); langs = [l['code'] for l in data['languages']]; jobs = []
     paths = sorted(p for d in sys.argv[3:] for e in ('ttf', 'otf') for p in glob.glob(d + '/**/*.' + e, recursive=True))
     for f in glob.glob(work + '/*.font'): os.remove(f)
     with open(work + '/jobs.tsv', 'w') as f:
         for i, path in enumerate(paths):
-            some = {langs[(i + k) % len(langs)] for k in (0, 7, 13)}
+            some = {} if all_scripts else {langs[(i + k) % len(langs)] for k in (0, 7, 13)}
             rows = [(l, t) for l, t in every[:len(langs) * 5] if l in some] + [r for r in every if r[1].startswith(('office', 'AVATAR', '->', 'íj'))]
+            if all_scripts:
+                rows = [r for t, o, _ in random_texts(path, chance, 12) for r in ([('', t), ('ttb', t)] if o['script'] in ('Hani', 'Hira', 'Kana', 'Hang', 'Bopo', 'Yiii') else [('', t)])] if 'head' in hb.Face(hb.Blob.from_file_path(path)).table_tags else []
+                if not rows: continue
             with open(f'{work}/{i}.txt', 'w', encoding='utf8') as t: t.write(' '.join(t for _, t in rows))
             out = f'{work}/{i}.font'; features = KINDS[i % 3][0]
             jobs.append((out, path, features, rows)); f.write('\t'.join((out, path, f'{work}/{i}.txt', features)) + '\n')

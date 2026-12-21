@@ -32,13 +32,13 @@ final class Cmap {
         }
         best = found;
         selectors = variants;
-        symbol = rank == 1;
+        symbol = rank == 10;
     }
 
-    /** Tables with all of Unicode before those with its first 65536 characters, then those of symbol fonts. */
+    /** That of symbol fonts first, then tables with all of Unicode before those with its first 65536 characters. */
     private static int rank(int platform, int encoding) {
         if (platform == 3) {
-            return encoding == 10 ? 9 : encoding == 1 ? 6 : encoding == 0 ? 1 : 0;
+            return encoding == 10 ? 9 : encoding == 1 ? 6 : encoding == 0 ? 10 : 0;
         }
         return platform != 0 || encoding == 5 ? 0 : encoding == 6 ? 8 : encoding == 4 ? 7 : 2 + encoding;
     }

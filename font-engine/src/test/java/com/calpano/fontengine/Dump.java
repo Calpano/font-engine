@@ -52,10 +52,49 @@ final class Dump {
                 continue;
             }
             List<String> glyphs = new ArrayList<>();
+            if (text.length == 3) {
+                Shaper shaper = font.shaper().withLanguage(text[0]).withDirection(Shaper.Direction.valueOf(text[2].replace(" VERTICAL", "")))
+                        .withVertical(text[2].endsWith(" VERTICAL"));
+                for (Shaper.Piece p : shaper.pieces(text[1])) {
+                    b.append(p.start()).append(',').append(p.end()).append(',').append(p.level()).append(',')
+                            .append(p.script() == null ? "zyyy" : p.script().tag()).append(p.upright() ? ",u;" : ",t;");
+                }
+                b.append('\t');
+                for (PlacedGlyph g : shaper.shape(text[1]).glyphs()) {
+                    glyphs.add(g.glyph() + "," + g.cluster() + "," + (int) g.advance() + "," + (int) g.dx() + "," + (int) g.dy());
+                }
+                b.append(String.join(" ", glyphs)).append('\n');
+                continue;
+            }
+            if (text.length > 3) {
+                for (Glyph g : run(font, text)) {
+                    glyphs.add(g.id + "," + g.cluster + "," + (int) g.advance + "," + (int) g.dx + "," + (int) g.dy);
+                }
+                b.append(String.join(" ", glyphs)).append('\n');
+                continue;
+            }
             for (PlacedGlyph g : font.shaper().withLanguage(text[0]).shape(text[1]).glyphs()) {
                 glyphs.add(g.glyph() + "," + g.cluster() + "," + (int) g.advance() + "," + (int) g.dx() + "," + (int) g.dy());
             }
             b.append(String.join(" ", glyphs)).append('\n');
         }
+    }
+
+    /** A text as one piece, with language, text, direction, script, and features like {@code liga=0,smcp=1}. */
+    private static List<Glyph> run(Font font, String[] fields) {
+        Script script = null;
+        for (Script s : Script.values()) {
+            script = s.tag().equals(fields[3]) ? s : script;
+        }
+        Map<String, Integer> features = new HashMap<>();
+        for (String feature : fields[4].split(",")) {
+            if (!feature.isEmpty()) {
+                features.put(feature.substring(0, 4), Integer.parseInt(feature.substring(5)));
+            }
+        }
+        ShapedRun run = new ShapedRun(font, script, fields[2].equals("ttb") ? ShapedRun.Way.DOWN
+                : fields[2].equals("rtl") ? ShapedRun.Way.LEFT : ShapedRun.Way.RIGHT, Languages.tags(fields[0]), features);
+        run.shape(fields[1], 0, fields[1].length());
+        return run.line;
     }
 }

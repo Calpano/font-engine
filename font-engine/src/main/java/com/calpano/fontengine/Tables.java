@@ -73,6 +73,11 @@ final class Tables {
         return table == null || table.length() == 0 ? null : table;
     }
 
+    /** Whether there is one, which may be empty. */
+    boolean has(String tag) {
+        return byTag.containsKey(tag);
+    }
+
     Bytes need(String tag) {
         Bytes table = get(tag);
         if (table == null) {

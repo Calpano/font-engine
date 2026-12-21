@@ -1,11 +1,14 @@
 package com.calpano.fontengine;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /** What {@code GSUB} and {@code GPOS} have in common: which rules, called lookups, are for which script, language and feature. */
 final class Layout {
+
+    private static final String[] DEFAULTS = {"DFLT", "dflt", "latn"};
 
     private final Bytes table;
     private final Bytes features;
@@ -18,8 +21,15 @@ final class Layout {
     record Lookup(int type, int flags, int markSet, List<Bytes> parts) {
     }
 
-    /** A feature as chosen for a script and language. */
-    record Feature(String tag, boolean required, List<Integer> lookups) {
+    /**
+     * What a font has for a script and language.
+     *
+     * @param script   as the font calls it, or null if it has nothing for it, not even for all
+     * @param known    whether that is the script asked for
+     * @param required the feature that is always applied, or -1
+     * @param features by tag, the number of the feature
+     */
+    record Chosen(String script, boolean known, int required, Map<String, Integer> features) {
     }
 
     private final Lookup[] read;
@@ -81,34 +91,53 @@ final class Layout {
         return read[index];
     }
 
-    /** The features for a script, or for {@code DFLT} if the font does not have it; none if it has neither. */
-    List<Feature> features(Script script, String language) {
-        List<Feature> result = new ArrayList<>();
+    /** The features for the first of the scripts that the font has, or for {@code DFLT}, in the first of the languages. */
+    Chosen choose(String[] tags, List<String> languages) {
+        Map<String, Integer> result = new HashMap<>();
         Bytes scripts = table.ref16(4);
-        if (scripts == null || features == null) {
-            return result;
-        }
-        Bytes found = script == null ? null : tagged(scripts, 0, script.tag());
-        for (String tag : new String[]{"DFLT", "dflt", "latn"}) {
-            found = found == null ? tagged(scripts, 0, tag) : found;
+        Bytes found = null;
+        String script = null;
+        boolean known = false;
+        for (int i = 0; i < tags.length + 3 && scripts != null && found == null; i++) {
+            known = i < tags.length;
+            script = known ? tags[i] : DEFAULTS[i - tags.length];
+            found = tagged(scripts, 0, script);
         }
         if (found == null) {
-            return result;
+            return new Chosen(null, false, -1, result);
         }
-        Bytes system = language == null ? null : tagged(found, 2, language);
+        Bytes system = null;
+        for (int i = 0; i <= languages.size() && system == null; i++) {
+            system = tagged(found, 2, i < languages.size() ? languages.get(i) : "dflt");
+        }
         system = system == null ? found.ref16(0) : system;
-        if (system == null) {
-            return result;
+        if (system == null || features == null) {
+            return new Chosen(script, known, -1, result);
+        }
+        for (int i = system.u16(4) - 1; i >= 0; i--) {
+            int feature = system.u16(6 + 2 * i);
+            if (feature < features.u16(0)) {
+                result.put(tag(feature), feature);
+            }
         }
         int required = system.u16(2);
-        if (required != 0xFFFF) {
-            result.add(feature(required, true));
-        }
-        int n = system.u16(4);
+        return new Chosen(script, known, required < features.u16(0) ? required : -1, result);
+    }
+
+    /** The number of the first feature with this tag, for whatever script; or null. */
+    Integer feature(String tag) {
+        int n = features == null ? 0 : features.u16(0);
         for (int i = 0; i < n; i++) {
-            result.add(feature(system.u16(6 + 2 * i), false));
+            if (tag(i).equals(tag)) {
+                return i;
+            }
         }
-        return result;
+        return null;
+    }
+
+    /** Of the feature with this number. */
+    String tag(int feature) {
+        return features.tag(2 + 6 * feature);
     }
 
     /** In a list of tags and offsets that starts with its size. */
@@ -122,7 +151,8 @@ final class Layout {
         return null;
     }
 
-    private Feature feature(int index, boolean required) {
+    /** The numbers of the lookups of a feature. */
+    List<Integer> lookups(int index) {
         Bytes feature = features.from(features.u16(6 + 6 * index));
         if (replaced != null) {
             int n = replaced.u16(4);
@@ -135,23 +165,10 @@ final class Layout {
         List<Integer> list = new ArrayList<>();
         int n = feature.u16(2);
         for (int i = 0; i < n; i++) {
-            list.add(feature.u16(4 + 2 * i));
-        }
-        return new Feature(features.tag(2 + 6 * index), required, list);
-    }
-
-    /** By lookup, the value its feature is set to, or 0 if it is not to be applied. */
-    int[] values(List<Feature> chosen, Map<String, Integer> settings) {
-        int[] values = new int[read.length];
-        for (Feature f : chosen) {
-            Integer value = settings.get(f.tag());
-            int v = value != null ? value : f.required() ? 1 : 0;
-            for (int lookup : f.lookups()) {
-                if (lookup < values.length && v != 0) {
-                    values[lookup] = v;
-                }
+            if (feature.u16(4 + 2 * i) < read.length) {
+                list.add(feature.u16(4 + 2 * i));
             }
         }
-        return values;
+        return list;
     }
 }

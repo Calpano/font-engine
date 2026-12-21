@@ -12,18 +12,23 @@ final class Glyf implements Outlines {
     private final Bytes loca;
     private final boolean longOffsets;
     private final Metrics metrics;
+    private final Metrics heights;
     private final Gvar gvar;
 
-    /** @param gvar null if the outlines do not vary */
-    Glyf(Bytes glyf, Bytes loca, boolean longOffsets, Metrics metrics, Gvar gvar) {
+    /**
+     * @param heights as the metrics, for vertical text; or null
+     * @param gvar    null if the outlines do not vary
+     */
+    Glyf(Bytes glyf, Bytes loca, boolean longOffsets, Metrics metrics, Metrics heights, Gvar gvar) {
         this.glyf = glyf;
         this.loca = loca;
         this.longOffsets = longOffsets;
         this.metrics = metrics;
+        this.heights = heights;
         this.gvar = gvar;
     }
 
-    /** Points of an outline. After those come four more, "phantom" ones: the first two are origin and advance. */
+    /** Points of an outline. After those come four more, "phantom" ones: the first two are origin and advance, the others the same for vertical text. */
     static final class Points {
         final double[] x;
         final double[] y;
@@ -57,6 +62,45 @@ final class Glyf implements Outlines {
         return p.x[p.size() + 1] - p.x[p.size()];
     }
 
+    /** Also points without a line between them count, such as anchors that some fonts have as contours. */
+    @Override
+    public int[] box(int glyph) {
+        if (gvar == null) {
+            Bytes in = data(glyph);
+            if (in == null) {
+                return new int[4];
+            }
+            int left = metrics.leftBearing(glyph);
+            int width = Math.abs(in.i16(6) - in.i16(2));
+            return new int[]{left, Math.max(in.i16(4), in.i16(8)), left + width, Math.min(in.i16(4), in.i16(8))};
+        }
+        Points p = points(glyph, 0);
+        double left = Double.POSITIVE_INFINITY;
+        double right = Double.NEGATIVE_INFINITY;
+        double top = Double.NEGATIVE_INFINITY;
+        double bottom = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < p.size(); i++) {
+            left = Math.min(left, p.x[i]);
+            right = Math.max(right, p.x[i]);
+            top = Math.max(top, p.y[i]);
+            bottom = Math.min(bottom, p.y[i]);
+        }
+        double shift = -p.x[p.size()];
+        return left >= right || bottom >= top ? new int[4]
+                : new int[]{Variations.round(left + shift), Variations.round(top), Variations.round(right + shift), Variations.round(bottom)};
+    }
+
+    boolean varies() {
+        return gvar != null;
+    }
+
+    /** For vertical text, after variation: how far above the baseline a glyph starts, and how high it is. */
+    double[] height(int glyph) {
+        Points p = points(glyph, 0);
+        int n = p.size();
+        return new double[]{p.y[n + 2], p.y[n + 2] - p.y[n + 3]};
+    }
+
     private Bytes data(int glyph) {
         if (glyph < 0 || glyph >= metrics.glyphCount()) {
             throw new IllegalArgumentException("font has no glyph " + glyph);
@@ -78,7 +122,7 @@ final class Glyf implements Outlines {
         Bytes in = data(glyph);
         if (in == null) {
             Points none = new Points(0, 0);
-            phantoms(none, glyph, 0);
+            phantoms(none, glyph, 0, 0);
             if (gvar != null) {
                 gvar.vary(glyph, none);
             }
@@ -87,10 +131,14 @@ final class Glyf implements Outlines {
         return in.i16(0) >= 0 ? simple(glyph, in) : composite(glyph, in, depth);
     }
 
-    private void phantoms(Points p, int glyph, int xMin) {
+    private void phantoms(Points p, int glyph, int xMin, int yMax) {
         int n = p.size();
         p.x[n] = xMin - metrics.leftBearing(glyph);
         p.x[n + 1] = p.x[n] + metrics.advance(glyph);
+        if (heights != null) {
+            p.y[n + 2] = yMax + heights.leftBearing(glyph);
+            p.y[n + 3] = p.y[n + 2] - heights.advance(glyph);
+        }
     }
 
     private Points simple(int glyph, Bytes in) {
@@ -118,7 +166,7 @@ final class Glyf implements Outlines {
         }
         at = coordinates(in, at, flags, 2, 16, p.x);
         coordinates(in, at, flags, 4, 32, p.y);
-        phantoms(p, glyph, in.i16(2));
+        phantoms(p, glyph, in.i16(2), in.i16(8));
         if (gvar != null) {
             gvar.vary(glyph, p);
         }
@@ -157,7 +205,7 @@ final class Glyf implements Outlines {
             }
             at += size(flags);
         }
-        phantoms(offsets, glyph, in.i16(2));
+        phantoms(offsets, glyph, in.i16(2), in.i16(8));
         if (gvar != null) {
             gvar.vary(glyph, offsets);
         }

@@ -1,8 +1,7 @@
 #!/usr/bin/env -S uv run --no-project --with uharfbuzz python
 """Compares font-engine with HarfBuzz: compare.py <fonts.json of cloudeurope.eu> <work folder> <font folder>...
 
-Glyphs, clusters and positions have to be the same, outlines the same up to 0.02 units. Positions that are off by one
-or two units of the font are counted as "rounding", and do not fail.
+Glyphs, clusters and positions have to be the same, outlines the same up to 0.02 units.
 """
 import collections, glob, json, os, random, re, subprocess, sys, time, unicodedata
 from concurrent.futures import ProcessPoolExecutor
@@ -90,7 +89,7 @@ def check(job):
             kind = 'glyphs' if [x.split(',')[0] for x in g] != [x.split(',')[0] for x in w] else 'clusters' if [x.split(',')[1] for x in g] != [x.split(',')[1] for x in w] else 'positions'
             if kind == 'positions':
                 off = max(abs(int(p) - int(q)) for x, y in zip(g, w) for p, q in zip(x.split(',')[2:], y.split(',')[2:]))
-                kind = 'rounding' if off <= 2 else f'positions off by {off}'
+                kind = f'positions off by {off}'
             c = int((w[k:] or w[-1:])[0].split(',')[1])
             bad.append((name, kind, lang + ' ' + repr(text[max(0, c - 3):c + 5]), ' '.join(g[max(0, k - 1):k + 2]), ' '.join(w[max(0, k - 1):k + 2])))
     for c, line in zip(chars, lines[len(rows):]):
@@ -122,4 +121,4 @@ if __name__ == '__main__':
                 kinds[b[1]] += 1; fonts[b[1]].add(b[0])
                 if shown[b[0], b[1]] < 1 and len([1 for k in shown if k[1] == b[1]]) < 12: shown[b[0], b[1]] += 1; print(*b, sep=' | ')
     print(f'{len(jobs)} fonts and places, {total} comparisons, {sum(kinds.values())} different', dict(kinds), {k: len(v) for k, v in fonts.items()}, f'java {java:.0f} s, all {time.time() - start:.0f} s, HarfBuzz {hb.version_string()}')
-    sys.exit(any(k != 'rounding' for k in kinds))
+    sys.exit(bool(kinds))
