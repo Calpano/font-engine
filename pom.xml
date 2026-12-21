@@ -23,6 +23,7 @@
   <modules>
     <module>font-engine</module>
     <module>font-engine-woff2</module>
+    <module>font-engine-svg</module>
   </modules>
 
   <properties>
@@ -63,6 +64,16 @@
         <groupId>com.calpano.vectorshapes</groupId>
         <artifactId>vector-shapes-api</artifactId>
         <version>${vector-shapes.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.calpano.vectorshapes</groupId>
+        <artifactId>vector-shapes-svg</artifactId>
+        <version>${vector-shapes.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.calpano.fontengine</groupId>
+        <artifactId>font-engine-svg</artifactId>
+        <version>${project.version}</version>
       </dependency>
       <dependency>
         <groupId>com.google.jsinterop</groupId>

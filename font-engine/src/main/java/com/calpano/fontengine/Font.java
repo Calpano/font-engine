@@ -5,6 +5,7 @@ import com.calpano.vectorshapes.api.Path;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -22,6 +23,9 @@ public final class Font {
     private final Outlines outlines;
     private final VariationStore widths;
     private final VariationStore others;
+    private final Colr colr;
+    private final SvgTable svg;
+    private final Pictures pictures;
     private final Gdef gdef;
     private final Layout gsub;
     private final Layout gpos;
@@ -50,15 +54,23 @@ public final class Font {
             Bytes gvar = varies ? tables.get("gvar") : null;
             outlines = new Glyf(tables.get("glyf"), tables.need("loca"), head.u16(50) != 0, metrics,
                     gvar == null ? null : new Gvar(gvar, at));
+        } else if (tables.get("CFF2") != null) {
+            outlines = new Cff(tables.get("CFF2"), at);
         } else if (tables.get("CFF ") != null) {
-            outlines = new Cff(tables.get("CFF "));
+            outlines = new Cff(tables.get("CFF "), at);
+        } else if (tables.get("CBDT") != null || tables.get("SVG ") != null || tables.get("sbix") != null) {
+            outlines = new NoOutlines();
         } else {
-            throw new IllegalArgumentException("font has no outlines in a table 'glyf' or 'CFF '");
+            throw new IllegalArgumentException("font has no outlines in a table 'glyf', 'CFF ' or 'CFF2'");
         }
         widths = varies && tables.get("HVAR") != null
                 ? new VariationStore(tables.get("HVAR").ref32(4), at) : null;
         others = varies && tables.get("MVAR") != null && tables.get("MVAR").ref16(10) != null
                 ? new VariationStore(tables.get("MVAR").ref16(10), at) : null;
+        colr = tables.get("COLR") == null || tables.get("CPAL") == null ? null
+                : new Colr(tables.get("COLR"), tables.get("CPAL"), outlines, at);
+        svg = tables.get("SVG ") == null ? null : new SvgTable(tables.get("SVG "));
+        pictures = pictures(tables, metrics.glyphCount(), unitsPerEm);
         gdef = new Gdef(tables.get("GDEF"), at);
         gsub = tables.get("GSUB") == null ? null : new Layout(tables.get("GSUB"), 7, at);
         gpos = tables.get("GPOS") == null ? null : new Layout(tables.get("GPOS"), 9, at);
@@ -77,6 +89,27 @@ public final class Font {
     /** As {@link #parse(byte[])}, for the font with this index in a collection. */
     public static Font parse(byte[] file, int index) throws IllegalArgumentException {
         return new Font(Tables.read(file, index), Map.of());
+    }
+
+    /** Null if the font has none. */
+    static Pictures pictures(Tables tables, int glyphCount, int unitsPerEm) {
+        if (tables.get("CBDT") != null && tables.get("CBLC") != null) {
+            return new Pictures.Cbdt(tables.get("CBDT"), tables.get("CBLC"), unitsPerEm);
+        }
+        return tables.get("sbix") == null ? null : new Pictures.Sbix(tables.get("sbix"), glyphCount, unitsPerEm);
+    }
+
+    /** Of fonts that have only pictures. */
+    private static final class NoOutlines implements Outlines {
+        @Override
+        public Path outline(int glyph) {
+            return new Path();
+        }
+
+        @Override
+        public double advance(int glyph) {
+            return Double.NaN;
+        }
     }
 
     /** Those on which it varies; empty if it does not. */
@@ -201,14 +234,56 @@ public final class Font {
         return outlines.outline(glyph);
     }
 
+    /** How many sets of colors its color glyphs have to choose from; 0 if it has none. */
+    public int palettes() {
+        return tables.get("CPAL") == null ? 0 : tables.get("CPAL").u16(4);
+    }
+
+    /** Whether the glyph has colors of its own, which {@link #colorGlyph} gives. */
+    public boolean isColored(int glyph) {
+        return colorGlyph(glyph, 0) != null;
+    }
+
+    /**
+     * How a glyph is painted that has colors of its own, or null if it has none; then {@link #outline} is all there is. If the
+     * font has several kinds, it is the first of paints, SVG and pictures; of pictures it is the largest.
+     *
+     * @param palette from 0, the usual one, up to before {@link #palettes}; it does not matter if there is none
+     */
+    public ColorGlyph colorGlyph(int glyph, int palette) throws IllegalArgumentException {
+        if (palette < 0 || palette > 0 && palette >= palettes()) {
+            throw new IllegalArgumentException("font has no palette " + palette);
+        }
+        ColorGlyph color = colr == null ? null : colr.glyph(glyph, palette);
+        if (color == null && svg != null && svg.has(glyph)) {
+            String document = svg.document(glyph);
+            color = document == null ? null
+                    : new ColorGlyph(new Paint.Document(SvgTable.colored(document, tables.get("CPAL"), palette)), null);
+        }
+        if (color == null && pictures != null) {
+            Paint picture = pictures.paint(glyph);
+            color = picture == null ? null : new ColorGlyph(picture, null);
+        }
+        return color;
+    }
+
     /** Shapes text in this font, with what it does by default. */
     public Shaper shaper() {
         return new Shaper(this, null, Map.of());
     }
 
+    /** To write a smaller font file. It has no characters yet, but knows the features that are on by default. */
+    public Subsetter subsetter() {
+        return new Subsetter(this, tables, Set.of(), Shaper.usualFeatures());
+    }
+
     /** As {@link Shaper#shape}. */
     public GlyphRun shape(String text) {
         return shaper().shape(text);
+    }
+
+    Metrics metrics() {
+        return metrics;
     }
 
     Gdef gdef() {

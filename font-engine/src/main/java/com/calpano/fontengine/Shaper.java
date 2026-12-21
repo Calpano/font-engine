@@ -2,8 +2,10 @@ package com.calpano.fontengine;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Makes glyphs of text: finds the glyph of each character, then lets the font replace and move them. Immutable.
@@ -23,6 +25,16 @@ public final class Shaper {
         this.font = font;
         this.language = language;
         this.features = features;
+    }
+
+    /** Those that are applied unless they are set to 0, and that of variable fonts. */
+    static Set<String> usualFeatures() {
+        Set<String> tags = new HashSet<>();
+        tags.add("rvrn");
+        for (String tag : ALWAYS) {
+            tags.add(tag);
+        }
+        return tags;
     }
 
     /** For letters that differ by language, such as those of Bulgarian: as in HTML, like {@code bg}; null for none. */
@@ -57,7 +69,7 @@ public final class Shaper {
     private void shape(String text, int start, int end, Script script, List<PlacedGlyph> result) {
         List<Glyph> line = characters(text, start, end);
         for (Glyph g : line) {
-            boolean mark = Unicode.isMark(g.character) && !Unicode.isIgnorable(g.character);
+            boolean mark = Unicode.isNonspacing(g.character) && !Unicode.isIgnorable(g.character);
             font.gdef().classify(g, mark ? Glyph.MARK : Glyph.BASE);
         }
         String system = Languages.tag(language);

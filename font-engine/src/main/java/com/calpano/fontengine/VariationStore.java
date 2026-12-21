@@ -25,6 +25,25 @@ final class VariationStore {
         }
     }
 
+    private Bytes data(int outer) {
+        Bytes data = outer < 0 || outer >= store.u16(6) ? null : store.ref32(8 + 4 * outer);
+        if (data == null) {
+            throw new IllegalArgumentException("font has no variation data " + outer);
+        }
+        return data;
+    }
+
+    /** How many changes each number has in a part of the store, one for each region. */
+    int regions(int outer) {
+        return data(outer).u16(4);
+    }
+
+    /** How much the {@code i}th of these changes counts here. */
+    double share(int outer, int i) {
+        int region = data(outer).u16(6 + 2 * i);
+        return region < shares.length ? shares[region] : 0;
+    }
+
     double delta(int outer, int inner) {
         if (at.length == 0 || outer >= store.u16(6)) {
             return 0;
@@ -58,18 +77,21 @@ final class VariationStore {
 
     /** By an index that a DeltaSetIndexMap gives for {@code i}; without a map, {@code i} is the inner index. */
     double mapped(Bytes map, int i) {
-        if (map == null) {
-            return delta(0, i);
-        }
+        int entry = map == null ? i : entry(map, i);
+        return delta(entry >>> 16, entry & 0xFFFF);
+    }
+
+    /** What a DeltaSetIndexMap has for {@code i}: the outer index in the upper 16 bits, the inner in the lower. */
+    static int entry(Bytes map, int i) {
         int format = map.u8(1);
         boolean wide = map.u8(0) == 1;
         int n = wide ? map.u32(2) : map.u16(2);
         if (n == 0) {
-            return delta(0, i);
+            return i;
         }
         int size = (format >> 4 & 3) + 1;
         int innerBits = (format & 15) + 1;
         int entry = map.unsigned((wide ? 6 : 4) + size * Math.min(i, n - 1), size);
-        return delta(entry >>> innerBits, entry & (1 << innerBits) - 1);
+        return entry >>> innerBits << 16 | entry & (1 << innerBits) - 1;
     }
 }

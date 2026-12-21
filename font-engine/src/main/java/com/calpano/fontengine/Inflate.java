@@ -1,7 +1,7 @@
 package com.calpano.fontengine;
 
 /**
- * Decompresses DEFLATE (RFC 1951) in its zlib wrapping (RFC 1950), which J2CL has nothing for.
+ * Decompresses DEFLATE (RFC 1951) in its wrappings of zlib (RFC 1950) and gzip (RFC 1952), which J2CL has nothing for.
  * Prefix codes are stored and decoded as in Mark Adler's puff, altered; see {@code CREDITS.txt}.
  */
 final class Inflate {
@@ -12,6 +12,9 @@ final class Inflate {
 
     private final Bytes in;
     private final byte[] out;
+    /** One byte can stand for no more than 1032. */
+    private static final int MOST_PACKED = 1032;
+
     private int at = 2;
     private int held;
     private int heldBits;
@@ -28,6 +31,30 @@ final class Inflate {
             throw broken();
         }
         Inflate i = new Inflate(in, expected);
+        i.run();
+        return i.out;
+    }
+
+    /** @throws IllegalArgumentException if it is broken */
+    static byte[] gzip(Bytes in) {
+        int flags = in.u8(3);
+        int at = 10;
+        if ((flags & 4) != 0) {
+            at += 2 + in.u8(at) + 256 * in.u8(at + 1);
+        }
+        for (int text = flags >> 3 & 3; text > 0; text >>= 1) {
+            while ((text & 1) != 0 && in.u8(at++) != 0) {
+                continue;
+            }
+        }
+        at += (flags & 2) != 0 ? 2 : 0;
+        int end = in.length() - 4;
+        int size = in.u8(end) | in.u8(end + 1) << 8 | in.u8(end + 2) << 16 | in.u8(end + 3) << 24;
+        if (in.u8(2) != 8 || size < 0 || size / MOST_PACKED > in.length()) {
+            throw broken();
+        }
+        Inflate i = new Inflate(in, size);
+        i.at = at;
         i.run();
         return i.out;
     }

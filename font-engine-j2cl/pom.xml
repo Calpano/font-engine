@@ -18,6 +18,11 @@
       <groupId>com.calpano.fontengine</groupId>
       <artifactId>font-engine-woff2</artifactId>
     </dependency>
+    <!-- also checked, with color fonts -->
+    <dependency>
+      <groupId>com.calpano.fontengine</groupId>
+      <artifactId>font-engine-svg</artifactId>
+    </dependency>
     <!-- gives the showcase a name that entry.js can require -->
     <dependency>
       <groupId>com.google.jsinterop</groupId>

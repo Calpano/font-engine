@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Writes UnicodeData.java: marks, compositions and scripts for Latin, Greek and Cyrillic."""
 import os, unicodedata as u
+if u.unidata_version < '17': raise SystemExit('needs Python 3.15 or later, for Unicode 17; this has ' + u.unidata_version)
 BLOCKS = [(0, 0x58F), (0x1AB0, 0x1AFF), (0x1C80, 0x1C8F), (0x1D00, 0x1FFF), (0x2000, 0x218F), (0x2C60, 0x2C7F),
           (0x2DE0, 0x2DFF), (0xA640, 0xA69F), (0xA720, 0xA7FF), (0xAB30, 0xAB6F), (0xFB00, 0xFB06), (0xFE00, 0xFE2F),
           (0xFF21, 0xFF5A)]
@@ -35,6 +36,7 @@ def lines(s, w=100):
     return '\n            + '.join('"' + l + '"' for l in out)
 
 marks = runs(lambda c: u.combining(chr(c)) if u.category(chr(c)) in ('Mn', 'Me', 'Mc') else None)
+spacing = runs(lambda c: 1 if u.category(chr(c)) in ('Me', 'Mc') else None)
 scripts = [r for r in runs(lambda c: script(c) or None)]
 pairs = []
 for c in CS:
@@ -56,6 +58,9 @@ final class UnicodeData {{
 
     /** First and last character, and combining class, of marks. */
     static final String MARKS = {lines(text(marks))};
+
+    /** First and last character, and 1, of the marks that take up space or enclose. */
+    static final String SPACING = {lines(text(spacing))};
 
     /** First and last character, and script: 1 Latin, 2 Greek, 3 Cyrillic. */
     static final String SCRIPTS = {lines(text(scripts))};

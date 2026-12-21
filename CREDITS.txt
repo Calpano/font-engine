@@ -42,7 +42,8 @@ USED BY THE LIBRARY, NOT CONTAINED IN IT
 
 vector-shapes - https://github.com/Calpano/vector-shapes
     Copyright (c) 2026 Max Völkel. License: MIT
-    Used for: Path, in which outlines are given.
+    Used for: Path, in which outlines are given, and the SVG elements of
+    font-engine-svg.
 
 
 ONLY IN THE TESTS, NOT IN THE JARS
@@ -61,14 +62,35 @@ Open Runde - https://github.com/lauridskern/open-runde
     font-engine/src/test/resources/fonts/OFL-postscript.txt
     Used for: postscript.otf, which has a part of its characters.
 
+Source Sans 3 - https://github.com/adobe-fonts/source-sans
+    Copyright 2010-2024 Adobe, with Reserved Font Name 'Source'
+    License: SIL Open Font License 1.1,
+    font-engine/src/test/resources/fonts/OFL-postscript-variable.txt
+    Used for: postscript-variable.otf, which has a part of its characters, and
+    is renamed to "Test Sans", as the license asks.
+
+Noto Color Emoji - https://github.com/googlefonts/noto-emoji
+    Copyright 2022 Google Inc.
+    License: SIL Open Font License 1.1,
+    font-engine/src/test/resources/fonts/OFL-emoji.txt
+    Used for: emoji.ttf, emoji-cbdt.ttf and emoji-sbix.ttf, which have two or
+    three of its emoji. The last was made of the build in color-fonts, below.
+
+Test glyphs of color-fonts - https://github.com/googlefonts/color-fonts
+    By the authors of color-fonts. License: Apache License 2.0,
+    font-engine/src/test/resources/fonts/APACHE-paints.txt
+    Used for: paints.ttf, which has some of its glyphs, and emoji-svg.ttf,
+    which is its samples-untouchedsvg.ttf.
+
 
 TOOLS TO BUILD AND TEST, NOT CONTAINED
 
-fontTools (MIT), uharfbuzz (Apache-2.0), JUnit (EPL-2.0), Truth (Apache-2.0),
+fontTools (MIT), uharfbuzz (Apache-2.0), OpenType Sanitizer (BSD-3-Clause),
+Pillow (MIT-CMU), JUnit (EPL-2.0), Truth (Apache-2.0),
 J2CL and Closure Compiler (Apache-2.0)
 
 
 SPECIFICATIONS
 
 OpenType (Microsoft), TrueType (Apple), CFF and Type 2 charstrings (Adobe),
-WOFF and WOFF2 (W3C), RFC 1950, 1951 and 7932 (IETF)
+WOFF and WOFF2 (W3C), RFC 1950, 1951, 1952 and 7932 (IETF)

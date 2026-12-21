@@ -14,11 +14,12 @@ import static com.google.common.truth.Truth.assertThat;
 class ShowcaseTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"variable.ttf", "variable.woff", "variable.woff2", "postscript.otf"})
+    @ValueSource(strings = {"variable.ttf", "variable.woff", "variable.woff2", "postscript.otf", "postscript-variable.otf", "emoji.ttf", "paints.ttf",
+            "emoji-sbix.ttf", "emoji-cbdt.ttf", "emoji-svg.ttf"})
     void writesTheJvmOutput(String name) throws IOException {
         byte[] file = Files.readAllBytes(Path.of("../font-engine/src/test/resources/fonts", name));
         String output = Showcase.render(new String(file, StandardCharsets.ISO_8859_1));
-        assertThat(output).contains(" L");
+        assertThat(output.length()).isGreaterThan(1000);
         Files.writeString(Path.of("target", name + "-jvm.txt"), output);
     }
 }

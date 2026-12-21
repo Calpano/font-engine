@@ -23,6 +23,9 @@ final class UnicodeData {
             + "20e8.20e8.dc 20e9.20e9.e6 20ea.20eb.1 20ec.20ef.dc 20f0.20f0.e6 2de0.2dff.e6 a66f.a66f.e6 "
             + "a670.a672.0 a674.a67d.e6 a69e.a69f.e6 fe00.fe0f.0 fe20.fe26.e6 fe27.fe2d.dc fe2e.fe2f.e6";
 
+    /** First and last character, and 1, of the marks that take up space or enclose. */
+    static final String SPACING = "488.489.1 1abe.1abe.1 20dd.20e0.1 20e2.20e4.1 a670.a672.1";
+
     /** First and last character, and script: 1 Latin, 2 Greek, 3 Cyrillic. */
     static final String SCRIPTS = "41.5a.1 61.7a.1 aa.aa.1 ba.ba.1 c0.d6.1 d8.f6.1 f8.2b8.1 2e0.2e4.1 370.374.2 376.377.2 37a.37d.2 "
             + "37f.37f.2 386.386.2 388.38a.2 38c.38c.2 38e.3a1.2 3a3.3e1.2 3f0.3f5.2 3f7.3ff.2 400.481.3 48a.52f.3 "

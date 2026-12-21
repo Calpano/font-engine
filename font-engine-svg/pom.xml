@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.calpano.fontengine</groupId>
+    <artifactId>font-engine-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>font-engine-svg</artifactId>
+  <name>font-engine-svg</name>
+  <description>Draws shaped text as SVG, also with the colors, gradients and blending of color fonts.</description>
+
+  <dependencies>
+    <!-- the text and the color glyphs to draw -->
+    <dependency>
+      <groupId>com.calpano.fontengine</groupId>
+      <artifactId>font-engine</artifactId>
+    </dependency>
+    <!-- gradients, masks and clips, which color glyphs are drawn with -->
+    <dependency>
+      <groupId>com.calpano.vectorshapes</groupId>
+      <artifactId>vector-shapes-svg</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <!-- the licenses, for the jar and the sources jar; not directly from "..", as the J2CL plugin would copy all of that -->
+      <resource><directory>${project.build.directory}/notices</directory></resource>
+    </resources>
+    <plugins>
+      <!-- J2CL transpiles sources. It finds them in the usual jar, so that projects need no second dependency for them -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>notices</id>
+            <phase>generate-resources</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/notices/META-INF</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/..</directory>
+                  <includes>
+                    <include>LICENSE</include>
+                    <include>CREDITS.txt</include>
+                    <include>licenses/*.txt</include>
+                  </includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+          <execution>
+            <id>sources-in-jar</id>
+            <phase>prepare-package</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.outputDirectory}</outputDirectory>
+              <resources>
+                <resource><directory>src/main/java</directory></resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- for IDEs -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-source-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>sources</id>
+            <goals><goal>jar-no-fork</goal></goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

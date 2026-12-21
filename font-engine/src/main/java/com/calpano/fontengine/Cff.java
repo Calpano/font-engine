@@ -5,43 +5,65 @@ import com.calpano.vectorshapes.api.Path;
 import java.util.HashMap;
 import java.util.Map;
 
-/** PostScript outlines: the table {@code CFF}, whose glyphs are little programs, called charstrings. */
+/** PostScript outlines: the tables {@code CFF} and {@code CFF2}, whose glyphs are little programs, called charstrings. */
 final class Cff implements Outlines {
 
     private static final int CHAR_STRINGS = 17;
     private static final int PRIVATE = 18;
     private static final int LOCAL_SUBRS = 19;
+    private static final int VARIATION_INDEX = 22;
+    private static final int VARIATION_STORE = 24;
     private static final int FONT_MATRIX = 1207;
     private static final int FD_ARRAY = 1236;
     private static final int FD_SELECT = 1237;
+    private static final int STACK = 513;
 
     private final Bytes cff;
+    private final boolean two;
     private final Index glyphs;
     private final Index global;
     private final Bytes select;
     private final Index[] local;
+    /** For each font dictionary, which part of the variation store its glyphs start with. */
+    private final int[] variationIndex;
+    private final VariationStore variations;
 
-    Cff(Bytes cff) {
+    /** @param at where in the space of the font; only {@code CFF2} varies */
+    Cff(Bytes cff, double[] at) {
         this.cff = cff;
-        Index names = new Index(cff, cff.u8(2));
-        Index tops = new Index(cff, names.end);
-        Index strings = new Index(cff, tops.end);
-        global = new Index(cff, strings.end);
-        Map<Integer, double[]> top = dict(tops.get(0));
-        glyphs = new Index(cff, offset(top, CHAR_STRINGS));
+        two = cff.u8(0) == 2;
+        Map<Integer, double[]> top;
+        if (two) {
+            int start = cff.u8(2);
+            int size = cff.u16(3);
+            top = dict(cff.part(start, size));
+            global = new Index(cff, start + size, true);
+        } else {
+            Index names = new Index(cff, cff.u8(2), false);
+            Index tops = new Index(cff, names.end, false);
+            Index strings = new Index(cff, tops.end, false);
+            global = new Index(cff, strings.end, false);
+            top = dict(tops.get(0));
+        }
+        glyphs = new Index(cff, offset(top, CHAR_STRINGS), two);
         double[] matrix = top.get(FONT_MATRIX);
         if (matrix != null && (matrix.length != 6 || matrix[1] != 0 || matrix[2] != 0 || matrix[4] != 0 || matrix[5] != 0)) {
             throw new IllegalArgumentException("font has a skewed matrix in its table 'CFF ', which is not supported");
         }
-        if (top.containsKey(FD_ARRAY)) {
-            Index fonts = new Index(cff, offset(top, FD_ARRAY));
+        variations = two && top.containsKey(VARIATION_STORE)
+                ? new VariationStore(cff.from(offset(top, VARIATION_STORE) + 2), at) : null;
+        if (two || top.containsKey(FD_ARRAY)) {
+            Index fonts = new Index(cff, offset(top, FD_ARRAY), two);
             local = new Index[fonts.count];
+            variationIndex = new int[fonts.count];
             for (int i = 0; i < local.length; i++) {
-                local[i] = subrs(dict(fonts.get(i)));
+                readPrivate(dict(fonts.get(i)), i);
             }
-            select = cff.from(offset(top, FD_SELECT));
+            select = two && !top.containsKey(FD_SELECT) ? null : cff.from(offset(top, FD_SELECT));
         } else {
-            local = new Index[]{subrs(top)};
+            local = new Index[1];
+            variationIndex = new int[1];
+            readPrivate(top, 0);
             select = null;
         }
     }
@@ -49,42 +71,51 @@ final class Cff implements Outlines {
     private static int offset(Map<Integer, double[]> dict, int key) {
         double[] value = dict.get(key);
         if (value == null || value.length == 0) {
-            throw new IllegalArgumentException("table 'CFF ' is not complete");
+            throw new IllegalArgumentException("table 'CFF ' has no entry " + key);
         }
         return (int) value[0];
     }
 
-    private Index subrs(Map<Integer, double[]> dict) {
-        double[] range = dict.get(PRIVATE);
+    private void readPrivate(Map<Integer, double[]> font, int i) {
+        double[] range = font.get(PRIVATE);
         if (range == null || range.length < 2) {
-            return null;
+            return;
         }
-        double[] subrs = dict(cff.part((int) range[1], (int) range[0])).get(LOCAL_SUBRS);
-        return subrs == null || subrs.length == 0 ? null : new Index(cff, (int) range[1] + (int) subrs[0]);
+        Map<Integer, double[]> dict = dict(cff.part((int) range[1], (int) range[0]));
+        double[] subrs = dict.get(LOCAL_SUBRS);
+        local[i] = subrs == null || subrs.length == 0 ? null : new Index(cff, (int) range[1] + (int) subrs[0], two);
+        double[] index = dict.get(VARIATION_INDEX);
+        variationIndex[i] = index == null || index.length == 0 ? 0 : (int) index[0];
     }
 
     /** Pieces of different size, one after the other. */
-    private static final class Index {
+    static final class Index {
         private final Bytes in;
+        /** Where the offsets start, after the size of these. */
         private final int at;
         private final int size;
         final int count;
         final int end;
 
-        Index(Bytes in, int at) {
+        /** @param wide whether the count has 4 bytes, as in {@code CFF2}, not 2 */
+        Index(Bytes in, int start, boolean wide) {
             this.in = in;
-            this.at = at;
-            count = in.u16(at);
-            size = count == 0 ? 0 : in.u8(at + 2);
-            end = count == 0 ? at + 2 : base() + offset(count);
+            count = wide ? in.u32(start) : in.u16(start);
+            int offsets = start + (wide ? 4 : 2);
+            at = offsets + 1;
+            size = count == 0 ? 0 : in.u8(offsets);
+            if (count > in.length() / Math.max(1, size)) {
+                throw new IllegalArgumentException("table 'CFF ' is broken");
+            }
+            end = count == 0 ? offsets : base() + offset(count);
         }
 
         private int base() {
-            return at + 2 + size * (count + 1);
+            return at - 1 + size * (count + 1);
         }
 
         private int offset(int i) {
-            return in.unsigned(at + 3 + size * i, size);
+            return in.unsigned(at + size * i, size);
         }
 
         Bytes get(int i) {
@@ -98,12 +129,12 @@ final class Cff implements Outlines {
     /** By operator; those of two bytes, 12 and another, are 1200 and that. */
     private static Map<Integer, double[]> dict(Bytes in) {
         Map<Integer, double[]> dict = new HashMap<>();
-        double[] stack = new double[64];
+        double[] stack = new double[STACK];
         int n = 0;
         int at = 0;
         while (at < in.length()) {
             int b = in.u8(at++);
-            if (b <= 21) {
+            if (b <= 24) {
                 int key = b == 12 ? 1200 + in.u8(at++) : b;
                 double[] values = new double[n];
                 System.arraycopy(stack, 0, values, 0, n);
@@ -151,11 +182,17 @@ final class Cff implements Outlines {
         return true;
     }
 
-    private Index subrsOf(int glyph) {
+    int fontOf(int glyph) {
         int font = 0;
         if (select != null) {
-            if (select.u8(0) == 0) {
+            int format = select.u8(0);
+            if (format == 0) {
                 font = select.u8(1 + glyph);
+            } else if (format == 4) {
+                int ranges = select.u32(1);
+                for (int i = 0; i < ranges && select.u32(5 + 6 * i) <= glyph; i++) {
+                    font = select.u16(9 + 6 * i);
+                }
             } else {
                 int ranges = select.u16(1);
                 for (int i = 0; i < ranges && select.u16(3 + 3 * i) <= glyph; i++) {
@@ -163,13 +200,38 @@ final class Cff implements Outlines {
                 }
             }
         }
-        return font < local.length ? local[font] : null;
+        return font;
+    }
+
+    /** Which subroutines are used, by their index: those for all glyphs, and those of each font dictionary. */
+    static final class Uses {
+        final boolean[] global;
+        final boolean[][] local;
+
+        private Uses(Cff cff) {
+            global = new boolean[cff.global.count];
+            local = new boolean[cff.local.length][];
+            for (int i = 0; i < local.length; i++) {
+                local[i] = new boolean[cff.local[i] == null ? 0 : cff.local[i].count];
+            }
+        }
+    }
+
+    /** What the glyphs use. */
+    Uses uses(int[] of) {
+        Uses uses = new Uses(this);
+        for (int glyph : of) {
+            Program program = new Program(new Path(), fontOf(glyph));
+            program.uses = uses;
+            program.run(glyphs.get(glyph), 0);
+        }
+        return uses;
     }
 
     @Override
     public Path outline(int glyph) {
         Path path = new Path();
-        Program program = new Program(path, subrsOf(glyph));
+        Program program = new Program(path, fontOf(glyph));
         program.run(glyphs.get(glyph), 0);
         program.close();
         return path;
@@ -180,11 +242,15 @@ final class Cff implements Outlines {
         return Double.NaN;
     }
 
-    /** Runs a charstring of type 2. */
+    /** Runs a charstring of type 2, or that of {@code CFF2}, which has no width, and numbers that vary. */
     private final class Program {
         private final Path path;
+        private final int font;
         private final Index subrs;
-        private final double[] stack = new double[64];
+        /** Where to note the subroutines, or null. */
+        private Uses uses;
+        private final double[] stack = new double[STACK];
+        private int part;
         private final double[] store = new double[32];
         private int n;
         private double x;
@@ -193,9 +259,28 @@ final class Cff implements Outlines {
         private boolean open;
         private boolean widthSeen;
 
-        Program(Path path, Index subrs) {
+        Program(Path path, int font) {
             this.path = path;
-            this.subrs = subrs;
+            this.font = font;
+            subrs = font < local.length ? local[font] : null;
+            part = font < local.length ? variationIndex[font] : 0;
+            widthSeen = two;
+        }
+
+        /** Some numbers, and then for each of them its changes in all regions: puts these in. */
+        private void blend() {
+            int count = (int) pop();
+            int regions = variations == null ? 0 : variations.regions(part);
+            if (count < 0 || count > n || n < count * (regions + 1)) {
+                throw broken();
+            }
+            int first = n - count * (regions + 1);
+            for (int i = 0; i < count; i++) {
+                for (int r = 0; r < regions; r++) {
+                    stack[first + i] += stack[first + count + i * regions + r] * variations.share(part, r);
+                }
+            }
+            n = first + count;
         }
 
         private void push(double v) {
@@ -325,9 +410,26 @@ final class Cff implements Outlines {
                             throw broken();
                         }
                         int bias = index.count < 1240 ? 107 : index.count < 33900 ? 1131 : 32768;
-                        if (run(index.get((int) pop() + bias), depth + 1)) {
+                        int number = (int) pop() + bias;
+                        Bytes subr = index.get(number);
+                        if (uses != null) {
+                            (b == 10 ? uses.local[font] : uses.global)[number] = true;
+                        }
+                        if (run(subr, depth + 1)) {
                             return true;
                         }
+                    }
+                    case 15 -> {
+                        if (!two) {
+                            throw broken();
+                        }
+                        part = (int) pop();
+                    }
+                    case 16 -> {
+                        if (!two) {
+                            throw broken();
+                        }
+                        blend();
                     }
                     case 11 -> {
                         return false;

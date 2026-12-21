@@ -41,7 +41,7 @@ class FontTest {
             assertWithMessage(line).that(got).isEqualTo(f[4]);
             lines++;
         }
-        assertThat(lines).isEqualTo(28);
+        assertThat(lines).isEqualTo(49);
     }
 
     @Test

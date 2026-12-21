@@ -1,0 +1,22 @@
+= Changelog
+
+All notable changes to font-engine.
+
+== Unreleased (0.1.0-SNAPSHOT)
+
+=== Added
+* Reads TTF, OTF, TTC, WOFF and WOFF2.
+* Shapes text in Latin, Greek and Cyrillic as HarfBuzz does, by language and with the features of the font.
+* Outlines of glyphs and of whole lines as a `Path` of vector-shapes, from TrueType and PostScript fonts.
+* Variable fonts, by `Font.withAxes`. `Font.axisValues` says what was set.
+* `Font.family()`, `weight()` and `italic()`.
+* Color fonts with the table `COLR`, versions 0 and 1: `Font.colorGlyph` says how a glyph is painted, as a tree of `Paint`; `palettes()` and `isColored(glyph)` say what there is.
+* Color glyphs that are pictures, with the tables `sbix` and `CBDT`, or SVG files, with the table `SVG`. Also in fonts that have nothing else.
+* New module `font-engine-svg`: `SvgGlyphs` draws shaped text as SVG, with color glyphs.
+* `CFF2`: PostScript outlines of variable fonts.
+* `Font.subsetter()` writes a smaller font with only some characters, as TTF or OTF.
+* `CREDITS.txt` and `licenses`, also in the jars.
+* All of it gives the same in JavaScript, compiled by J2CL.
+
+=== Fixed
+* Enclosing marks, such as that of keycaps, were moved to the left in fonts without a table `GDEF`.

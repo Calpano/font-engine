@@ -4,11 +4,13 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** What shaping has to know of characters. */
 final class Unicode {
 
     private static final int[][] MARKS = parsed(UnicodeData.MARKS);
+    private static final int[][] SPACING = parsed(UnicodeData.SPACING);
     private static final int[][] SCRIPTS = parsed(UnicodeData.SCRIPTS);
     private static final Map<Integer, int[]> DECOMPOSED = new HashMap<>();
     private static final Map<String, Integer> COMPOSED = new HashMap<>();
@@ -72,6 +74,11 @@ final class Unicode {
         return find(MARKS, c) >= 0;
     }
 
+    /** Whether it is a mark that goes over or under a letter, not around it or beside it. */
+    static boolean isNonspacing(int c) {
+        return isMark(c) && find(SPACING, c) < 0;
+    }
+
     /** By which marks on one letter are ordered; 0 for all that is no mark. */
     static int combiningClass(int c) {
         return Math.max(0, find(MARKS, c));
@@ -96,6 +103,22 @@ final class Unicode {
     static int composed(int a, int b) {
         Integer c = COMPOSED.get(a + "+" + b);
         return c == null ? 0 : c;
+    }
+
+    /** Adds all characters that can be composed of those in the set. */
+    static void compose(Set<Integer> set) {
+        for (int before = 0; before != set.size(); ) {
+            before = set.size();
+            List<Integer> all = List.copyOf(set);
+            for (int a : all) {
+                for (int b : all) {
+                    int c = composed(a, b);
+                    if (c != 0) {
+                        set.add(c);
+                    }
+                }
+            }
+        }
     }
 
     static boolean isVariationSelector(int c) {

@@ -61,6 +61,11 @@ final class Glyf implements Outlines {
         if (glyph < 0 || glyph >= metrics.glyphCount()) {
             throw new IllegalArgumentException("font has no glyph " + glyph);
         }
+        return data(glyf, loca, longOffsets, glyph);
+    }
+
+    /** Null if the glyph has no outline. */
+    static Bytes data(Bytes glyf, Bytes loca, boolean longOffsets, int glyph) {
         int from = longOffsets ? loca.u32(4 * glyph) : 2 * loca.u16(2 * glyph);
         int to = longOffsets ? loca.u32(4 * glyph + 4) : 2 * loca.u16(2 * glyph + 2);
         return to <= from || from >= glyf.length() ? null : glyf.part(from, Math.min(to, glyf.length()) - from);
@@ -183,7 +188,7 @@ final class Glyf implements Outlines {
     }
 
     /** Of the entry for one part, in bytes. */
-    private static int size(int flags) {
+    static int size(int flags) {
         return 4 + ((flags & 1) != 0 ? 4 : 2) + ((flags & 8) != 0 ? 2 : (flags & 0x40) != 0 ? 4 : (flags & 0x80) != 0 ? 8 : 0);
     }
 

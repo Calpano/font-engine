@@ -2,6 +2,8 @@
 :icons: font
 
 Reads fonts, shapes text with them, and gives the letters as outlines: in plain Java, which also compiles to JavaScript with link:https://github.com/google/j2cl[J2CL].
+It can also draw text as SVG, with color fonts, and write smaller fonts with only some characters.
+
 It does not paint. It gives a `Path` of link:https://github.com/Calpano/vector-shapes[vector-shapes], for SVG or anything else that fills outlines.
 
 [[use]]
@@ -20,12 +22,27 @@ Path path = run.path(16, 10, 30);                    // size, x, baseline
 svg.addPath(p -> p.d(path));                         // an SvgRoot of vector-shapes-svg
 ----
 
+.Color fonts, with font-engine-svg
+[source,java]
+----
+SvgGlyphs.DEFAULT.withTextColor(SvgColor.BLACK).add(svg, emoji.shape("😀🧬"), 32, 10, 40);
+----
+
+.Smaller fonts
+[source,java]
+----
+byte[] ttfOrOtf = font.subsetter().withText("Only these letters").withFeature("smcp").toBytes();
+----
+
 .Good to know
 * Lengths of `Font` and `PlacedGlyph` are in units of the font, y upwards. Those of `GlyphRun.width` and `path` are at the font size, y downwards.
 * `family()`, `weight()` and `italic()` say what the font is, and `axisValues()` what `withAxes` has set.
 * `GlyphRun` is both measured and drawn, so the two agree.
 * `PlacedGlyph.cluster` says which characters a glyph stands for.
-* `Font`, `Shaper` and `GlyphRun` are immutable.
+* `GlyphRun.path` has the plain outlines of color glyphs too. `Font.colorGlyph` says how they are painted, for renderers other than SVG.
+* A smaller font keeps the features that are on by default, and others if asked. A variable one stays variable.
+* Whether a font may be changed is up to its license. The SIL Open Font License allows it, but often reserves the name: then the new font needs another one.
+* `Font`, `Shaper`, `Subsetter` and `GlyphRun` are immutable.
 * Broken fonts give an `IllegalArgumentException`. Tables are read when needed, so it may come only when shaping or drawing.
 * Text drawn as outlines cannot be selected, searched or read aloud. Add a `title` or an invisible `text` where that matters.
 
@@ -35,21 +52,32 @@ svg.addPath(p -> p.d(path));                         // an SvgRoot of vector-sha
 The aim is to serve the fonts of link:https://cloudeurope.eu[cloudeurope.eu]: those with all letters of the 24 official languages of the EU, in Latin, Greek and Cyrillic.
 
 Files:: TTF, OTF, TTC, WOFF and WOFF2.
-Outlines:: TrueType (`glyf`) and PostScript (`CFF`).
-Variable fonts:: all axes of TrueType outlines, with widths, kerning, marks and replaced glyphs.
+Outlines:: TrueType (`glyf`) and PostScript (`CFF`, `CFF2`).
+Variable fonts:: all axes, with widths, kerning, marks and replaced glyphs.
 Shaping:: all lookups of `GSUB` and `GPOS`, by script and language; the old table `kern`; letters composed of marks, or taken apart, as the font needs it; and a place for marks in fonts that have none for them.
+Color fonts:: glyphs painted by the table `COLR`, versions 0 and 1, with palettes, gradients, transformations, blending and variations; glyphs that are SVG (`SVG`); and those that are pictures (`sbix`, `CBDT`), such as Apple Color Emoji.
+Smaller fonts:: outlines, rules, kerning, variations and colors of some characters, with glyphs numbered anew.
 
 .Not there yet
 * Arabic, Hebrew, Indic and other scripts that need more than the rules of the font, and text from right to left
-* `CFF2`, that is variable fonts with PostScript outlines, and `avar` version 2. No font of cloudeurope.eu has either
-* color fonts, vertical text, collections in WOFF2, automatic fractions with U+2044
+* Apple's own tables for shaping, such as `morx`. Apple Color Emoji joins its sequences, such as flags and families, only by these
+* `avar` version 2, which no font of cloudeurope.eu has
+* vertical text, collections in WOFF2, automatic fractions with U+2044
 * the table `kern` in formats other than 0
 * hinting, which outlines for SVG do not need
 
 .Left to others
 * painting: SVG or another renderer
 * breaking lines, and falling back from one font to another: link:https://github.com/Calpano/text-blocks[text-blocks]
-* writing or subsetting fonts
+* editing fonts, and packing them as WOFF or WOFF2
+
+.Limits of color in SVG
+* SVG has no gradients around a point. They are drawn as thin wedges, up to 1.5 degrees wide.
+  Where such a gradient mixes the color of the text with others, that has to be known: set `withTextColor`, as `currentColor` cannot be mixed.
+* Modes of blending, which few fonts use, are written as `mix-blend-mode`. Chrome, librsvg and resvg draw it.
+  The mode "plus", written as `plus-lighter`, was right only in Chrome: the other two show just the upper layer.
+* Glyphs that are pictures have a fixed number of pixels, and become blurred if drawn larger. The largest ones of the font are taken.
+* Glyphs that are SVG with a style sheet become an `image`, so that its rules do not count for the whole drawing.
 
 [[compare]]
 == Compared with Other Font Engines
@@ -78,7 +106,7 @@ Corrections are welcome.
 |WOFF |yes |partly |yes |yes |no |no
 |WOFF2 |yes |partly |yes |partly |no |no
 |TrueType and CFF outlines |yes |yes |yes |yes |yes |yes
-|CFF2 outlines |no |yes |yes |yes |no |not checked
+|CFF2 outlines |yes |yes |yes |yes |no |not checked
 |Variable fonts |yes |yes |yes |yes |no |default only
 
 |Ligatures and other `GSUB` |yes |yes |yes |partly |partly |yes
@@ -88,9 +116,9 @@ Corrections are welcome.
 |Arabic, Hebrew |no |yes |yes |partly |no |yes
 |Indic and other complex scripts |no |yes |yes |partly |partly |yes
 
-|Color fonts |no |yes |partly |yes |no |not checked
+|Color fonts |yes |yes |partly |yes |no |not checked
 |Hinting |no |no |no |yes |yes |yes
-|Subsetting |no |yes |yes |no |yes |no
+|Subsetting |yes |yes |yes |no |yes |no
 |===
 
 .Partly
@@ -102,7 +130,7 @@ Corrections are welcome.
 .Which one to take
 font-engine:: One result on the JVM and in the browser, for European languages, as outlines, without native code.
 HarfBuzz:: All scripts, and speed. It is the reference that font-engine is tested against.
-fontkit:: JavaScript only, with more scripts or subsetting.
+fontkit:: JavaScript only, with more scripts.
 opentype.js:: JavaScript only, to edit and write fonts too.
 FontBox:: PDF files, and fonts inside them.
 Java2D:: Text on the screen or in images, on the JVM only.
@@ -110,7 +138,8 @@ Java2D:: Text on the screen or in images, on the JVM only.
 [[modules]]
 == Modules
 
-font-engine:: Everything but WOFF2. Depends on `vector-shapes-api`.
+font-engine:: Reads, shapes, outlines, and writes smaller fonts. Depends on `vector-shapes-api`.
+font-engine-svg:: Draws text as SVG, with color glyphs. Depends on `vector-shapes-svg`.
 font-engine-woff2:: WOFF2, apart because Brotli has a dictionary of 120 kB.
 font-engine-j2cl:: Checks the J2CL build. Built only with `-Pjs`.
 
@@ -129,17 +158,28 @@ The unit tests use small fonts, and compare with what link:https://harfbuzz.gith
 They also damage the fonts at random, thousands of times: that must give an `IllegalArgumentException` or work.
 `showcase.test.js` compares the output of JavaScript with that of the JVM, byte by byte.
 
-.With all fonts of cloudeurope.eu, which has to be there with its pipeline run once; both need seconds
+.With all fonts of cloudeurope.eu, which has to be there with its pipeline run once; each needs seconds
 [source,console]
 ----
 $ tools/conformance/run.sh ../cloudeurope.eu /tmp/conformance       # needs uv
-$ tools/conformance/pairs.py ../cloudeurope.eu /tmp/pairs           # after mvn test-compile
+$ mvn test-compile                                                  # for those below
+$ tools/conformance/pairs.py ../cloudeurope.eu /tmp/pairs
+$ tools/conformance/subset.py ../cloudeurope.eu/data/fonts.json /tmp/subset ../cloudeurope.eu/.cache/google-fonts ../cloudeurope.eu/.cache/upstream
+$ tools/conformance/color.py /tmp/color Noto-COLRv1.ttf             # any color font; needs Chrome
 ----
 
 run.sh:: Shapes texts in all 24 languages and random ones, with every TTF and OTF file, variable ones at four places on their axes.
 Glyphs, clusters, positions and outlines have to be those of HarfBuzz.
 As of 2026-12-21, 63 of 440,148 comparisons differ, by one or two units of the font, in the places of marks in variable fonts. Up to two units pass as rounding.
 pairs.py:: Compares each glyph of the 449 WOFF2 files with the TTF or OTF file it was made of. All 2.95 million are the same.
+subset.py:: Writes a smaller version of each font, and has HarfBuzz shape the same texts with both, at up to three places on the axes.
+Positions and outlines have to be the same, and link:https://github.com/khaledhosny/ots[OTS], which browsers check fonts with, has to accept the file.
+With 490 fonts there is no difference.
+color.py:: Compares pictures of color glyphs with how Chrome draws them with the font itself.
+With Noto Color Emoji, Nabla, Bungee Spice and Twemoji, one of 1454 glyphs differs in more than 1 % of its cell, by 1.2 %.
+Of the 200 test glyphs of link:https://github.com/googlefonts/color-fonts[color-fonts], 3 do, with stripes about as thin as a pixel.
+Chrome does not draw glyphs that are SVG, so these are compared with the same font as `COLR`: with Noto Color Emoji, Nabla and Bungee Spice, none of 1084 differs by more than 1 %.
+Of 368 emoji as pictures in `CBDT` none does, and of 84 of Apple Color Emoji one, by 2.5 %.
 
 [[generated]]
 == Generated Sources
@@ -147,6 +187,11 @@ pairs.py:: Compares each glyph of the 449 WOFF2 files with the TTF or OTF file i
 tools/gen-unicode.py:: `UnicodeData`, from Python's Unicode data
 tools/gen-brotli.py:: `BrotliData`, from the sources of Google's Brotli
 tools/gen-fixtures.py:: the fonts of the unit tests, and what HarfBuzz says of them
+
+[[changes]]
+== Changes
+
+See link:CHANGELOG.adoc[].
 
 [[license]]
 == License
