@@ -49,13 +49,21 @@ public final class Showcase {
     private Showcase() {
     }
 
-    /** @param file the bytes of a font, one in each {@code char} */
-    public static String render(String file) {
+    private static byte[] bytes(String file) {
         byte[] bytes = new byte[file.length()];
         for (int i = 0; i < bytes.length; i++) {
             bytes[i] = (byte) file.charAt(i);
         }
-        Font font = Woff2.isWoff2(bytes) ? Woff2.parse(bytes) : Font.parse(bytes);
+        return bytes;
+    }
+
+    /**
+     * @param file       the bytes of a font, one in each {@code char}
+     * @param dictionary the same for that of Brotli, or null to take the built-in one
+     */
+    public static String render(String file, String dictionary) {
+        byte[] bytes = bytes(file);
+        Font font = !Woff2.isWoff2(bytes) ? Font.parse(bytes) : dictionary == null ? Woff2.parse(bytes) : Woff2.parse(bytes, bytes(dictionary));
         StringBuilder b = new StringBuilder();
         Font smaller = Font.parse(font.subsetter().withText(TEXTS[1] + TEXTS[4] + "\ud83e\uddec" + PICTURE).withFeature("smcp").toBytes());
         if (font.palettes() > 0 || font.isColored(font.glyph(0x1f600)) || font.isColored(font.shape(PICTURE).glyphs().get(0).glyph())) {

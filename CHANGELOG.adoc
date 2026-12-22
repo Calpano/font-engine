@@ -6,6 +6,7 @@ All notable changes to font-engine.
 
 === Added
 * Reads TTF, OTF, TTC, WOFF and WOFF2.
+* `Woff2.parse(font, dictionary)` takes the dictionary of Brotli from a file, which makes JavaScript that reads WOFF2 66 kB smaller.
 * Shapes text in Latin, Greek and Cyrillic as HarfBuzz does, by language and with the features of the font.
 * Complex scripts: Arabic, Syriac, Hebrew, Thai, Lao, Korean, nine scripts of India, Khmer, Myanmar, and about 80 more by the Universal Shaping Engine. Chinese and Japanese, with the forms of each language.
 * Text from right to left, and lines that mix directions and scripts. `Shaper.withDirection` sets the direction of the line.
@@ -17,6 +18,9 @@ All notable changes to font-engine.
 * Outlines of glyphs and of whole lines as a `Path` of vector-shapes, from TrueType and PostScript fonts.
 * Variable fonts, by `Font.withAxes`. `Font.axisValues` says what was set.
 * `Font.family()`, `weight()` and `italic()`.
+* `Font.name(id)` gives the texts of the table `name`, `capHeight()` and `xHeight()` the heights of letters, and `tables()` the tables and their sizes.
+* Releases: a tag `vX.Y.Z` publishes `font-engine`, `font-engine-woff2` and `font-engine-svg` to GitHub Packages.
+* A demo page, in `font-engine-j2cl/src/demo`: metrics, metadata, glyphs with their points, and shaped text of four fonts or one of your own, drawn by font-engine in the browser.
 * Color fonts with the table `COLR`, versions 0 and 1: `Font.colorGlyph` says how a glyph is painted, as a tree of `Paint`; `palettes()` and `isColored(glyph)` say what there is.
 * Color glyphs that are pictures, with the tables `sbix` and `CBDT`, or SVG files, with the table `SVG`. Also in fonts that have nothing else.
 * New module `font-engine-svg`: `SvgGlyphs` draws shaped text as SVG, with color glyphs.

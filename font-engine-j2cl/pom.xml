@@ -50,6 +50,34 @@
           </execution>
         </executions>
       </plugin>
+      <!-- the demo page: src/demo, the script and Brotli's dictionary, in target/demo -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-resources-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>demo</id>
+            <phase>prepare-package</phase>
+            <goals><goal>copy-resources</goal></goals>
+            <configuration>
+              <outputDirectory>${project.build.directory}/demo</outputDirectory>
+              <resources>
+                <resource>
+                  <directory>${project.basedir}/src/demo</directory>
+                </resource>
+                <resource>
+                  <directory>${project.build.directory}/js</directory>
+                  <includes><include>showcase.js</include></includes>
+                </resource>
+                <resource>
+                  <directory>${project.basedir}/../font-engine-woff2/src/main/resources/com/calpano/fontengine/woff2</directory>
+                  <includes><include>brotli-dictionary.bin</include></includes>
+                </resource>
+              </resources>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
       <!-- after ShowcaseTest wrote the JVM's output -->
       <plugin>
         <groupId>org.codehaus.mojo</groupId>

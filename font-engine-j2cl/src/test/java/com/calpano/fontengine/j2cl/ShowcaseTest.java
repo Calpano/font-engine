@@ -20,7 +20,7 @@ class ShowcaseTest {
             "apple.ttf", "apple-old.ttf"})
     void writesTheJvmOutput(String name) throws IOException {
         byte[] file = Files.readAllBytes(Path.of("../font-engine/src/test/resources/fonts", name));
-        String output = Showcase.render(new String(file, StandardCharsets.ISO_8859_1));
+        String output = Showcase.render(new String(file, StandardCharsets.ISO_8859_1), null);
         assertThat(output.length()).isGreaterThan(1000);
         Files.writeString(Path.of("target", name + "-jvm.txt"), output);
     }

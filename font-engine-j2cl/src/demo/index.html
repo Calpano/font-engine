@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>font-engine demo</title>
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <p class="wordmark">font-engine</p>
+    <h1>Fonts in, outlines out.</h1>
+    <p class="lead">
+      A font engine in plain Java, compiled to JavaScript with J2CL.
+      Everything below is read, shaped and drawn by font-engine as SVG paths; the browser does not see the fonts.
+    </p>
+    <p><a class="button" href="https://github.com/Calpano/font-engine">Source on GitHub</a></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <section aria-labelledby="font-label">
+    <p class="section-label" id="font-label">Font</p>
+    <div class="fonts" id="fonts" role="radiogroup" aria-labelledby="font-label"></div>
+    <p class="status" id="status" role="status"></p>
+  </section>
+
+  <section id="axes-section" hidden aria-labelledby="axes-label">
+    <p class="section-label" id="axes-label">Axes</p>
+    <div class="axes" id="axes"></div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button role="tab" id="tab-metrics" aria-controls="metrics" aria-selected="true">Metrics</button>
+    <button role="tab" id="tab-metadata" aria-controls="metadata" aria-selected="false">Metadata</button>
+    <button role="tab" id="tab-glyphs" aria-controls="glyphs" aria-selected="false">Glyphs</button>
+    <button role="tab" id="tab-text" aria-controls="text" aria-selected="false">Text</button>
+  </nav>
+
+  <section class="panel" id="metrics" role="tabpanel" aria-labelledby="tab-metrics">
+    <div class="controls">
+      <label>Text <input type="text" id="metrics-text" value="Hxgé Åbç"></label>
+      <label>Size <input type="range" id="metrics-size" min="24" max="200" value="120"></label>
+    </div>
+    <div class="drawing" id="metrics-drawing"></div>
+    <table class="facts" id="metrics-table"></table>
+  </section>
+
+  <section class="panel" id="metadata" role="tabpanel" aria-labelledby="tab-metadata" hidden>
+    <dl class="facts" id="metadata-names"></dl>
+    <p class="section-label">Tables</p>
+    <div class="chips" id="metadata-tables"></div>
+  </section>
+
+  <section class="panel" id="glyphs" role="tabpanel" aria-labelledby="tab-glyphs" hidden>
+    <div class="controls">
+      <label>Characters <select id="glyph-set"></select></label>
+      <span class="pager" id="pager" hidden>
+        <button class="button" id="prev" aria-label="Previous glyphs">‹</button>
+        <span id="page"></span>
+        <button class="button" id="next" aria-label="Next glyphs">›</button>
+      </span>
+    </div>
+    <div class="glyph-layout">
+      <div class="grid" id="grid"></div>
+      <aside class="detail" id="detail" aria-live="polite"></aside>
+    </div>
+  </section>
+
+  <section class="panel" id="text" role="tabpanel" aria-labelledby="tab-text" hidden>
+    <div class="controls">
+      <label class="wide">Text <input type="text" id="text-input" value="Größe · Ζεφύρος · Щастие · ffi fl 1/2"></label>
+      <label>Size <input type="range" id="text-size" min="12" max="160" value="64"></label>
+      <label>Language <select id="text-language">
+        <option value="">by the text</option>
+        <option value="de">German</option>
+        <option value="bg">Bulgarian</option>
+        <option value="sr">Serbian</option>
+        <option value="ro">Romanian</option>
+        <option value="nl">Dutch</option>
+        <option value="pl">Polish</option>
+        <option value="tr">Turkish</option>
+        <option value="el">Greek</option>
+      </select></label>
+      <label>Features <input type="text" id="text-features" placeholder="smcp, onum, -liga"></label>
+      <label class="check"><input type="checkbox" id="text-vertical"> Vertical</label>
+    </div>
+    <div class="drawing" id="text-drawing"></div>
+    <p class="section-label">Glyphs, as shaped</p>
+    <div class="scroll"><table class="facts runs" id="text-glyphs"></table></div>
+  </section>
+</main>
+
+<footer class="wrap">
+  <p>
+    Fonts under the SIL Open Font License:
+    <a href="fonts/OpenSans-OFL.txt">Open Sans</a>,
+    <a href="fonts/OpenRunde-OFL.txt">Open Runde</a>,
+    <a href="fonts/Alegreya-OFL.txt">Alegreya</a> and
+    <a href="fonts/JetBrainsMono-OFL.txt">JetBrains Mono</a>.
+    Helper lines in the style of <a href="https://cloudeurope.eu">cloudeurope.eu</a>.
+  </p>
+</footer>
+
+<script src="showcase.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

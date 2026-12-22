@@ -2,6 +2,7 @@ package com.calpano.fontengine;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.TreeMap;
 
 /** The tables of a font file by their tags, unpacked if they were compressed. */
 final class Tables {
@@ -76,6 +77,15 @@ final class Tables {
     /** Whether there is one, which may be empty. */
     boolean has(String tag) {
         return byTag.containsKey(tag);
+    }
+
+    /** The tags, sorted, with the size of each table in bytes, unpacked. */
+    Map<String, Integer> sizes() {
+        Map<String, Integer> sizes = new TreeMap<>();
+        for (Map.Entry<String, Bytes> e : byTag.entrySet()) {
+            sizes.put(e.getKey(), e.getValue().length());
+        }
+        return sizes;
     }
 
     Bytes need(String tag) {

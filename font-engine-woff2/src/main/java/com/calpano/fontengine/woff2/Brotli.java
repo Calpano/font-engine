@@ -31,22 +31,27 @@ final class Brotli {
     private int at;
     private int held;
     private int heldBits;
+    private final byte[] words;
     private final byte[] out;
     private int size;
     private int window;
     private final int[] recent = {16, 15, 11, 4};
     private int newest = 3;
 
-    private Brotli(byte[] in, int from, int length, int expected) {
+    private Brotli(byte[] in, int from, int length, int expected, byte[] words) {
         this.in = in;
         this.at = from;
         this.end = from + length;
+        this.words = words;
         this.out = new byte[expected];
     }
 
-    /** @throws IllegalArgumentException if it is broken, or not {@code expected} bytes long */
-    static byte[] decompress(byte[] in, int from, int length, int expected) {
-        Brotli b = new Brotli(in, from, length, expected);
+    /**
+     * @param words the dictionary, see {@link BrotliDictionary}
+     * @throws IllegalArgumentException if it is broken, or not {@code expected} bytes long
+     */
+    static byte[] decompress(byte[] in, int from, int length, int expected, byte[] words) {
+        Brotli b = new Brotli(in, from, length, expected, words);
         b.run();
         return b.out;
     }
@@ -523,7 +528,7 @@ final class Brotli {
         int first = what > 11 ? what - 11 : 0;
         int beyond = what < 10 ? length - what : length;
         for (int i = first; i < beyond; i++) {
-            put(BrotliData.WORDS[(from + i) / BrotliData.PART].charAt((from + i) % BrotliData.PART));
+            put(words[from + i] & 0xFF);
         }
         if (what == 10 || what == 11) {
             int i = start;

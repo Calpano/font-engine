@@ -1,28 +1,79 @@
 = font-engine
+:toc:
 :icons: font
+:url-harfbuzz: https://harfbuzz.github.io
+:url-vector-shapes: https://github.com/Calpano/vector-shapes
+:url-cloudeurope: https://cloudeurope.eu
 
 Reads fonts, shapes text with them, and gives the letters as outlines: in plain Java, which also compiles to JavaScript with link:https://github.com/google/j2cl[J2CL].
 It can also draw text as SVG, with color fonts, and write smaller fonts with only some characters.
 
-It does not paint. It gives a `Path` of link:https://github.com/Calpano/vector-shapes[vector-shapes], for SVG or anything else that fills outlines.
+It does not paint.
+It gives a `Path` of link:{url-vector-shapes}[vector-shapes], for SVG or anything else that fills outlines.
+
+[[install]]
+== Install
+
+Releases, made by a tag such as `v0.1.0`, are in GitHub Packages.
+GitHub Packages asks for a login even for public packages: a token with `read:packages`, in a `server` of your `settings.xml` for each repository below.
+Add all three repositories, as vector-shapes comes from the second and its `portable-text-xml` from the third:
+
+.Maven repositories
+[source,xml]
+----
+<repositories>
+  <repository>
+    <id>github-font-engine</id>
+    <url>https://maven.pkg.github.com/Calpano/font-engine</url>
+  </repository>
+  <repository>
+    <id>github-vector-shapes</id>
+    <url>https://maven.pkg.github.com/Calpano/vector-shapes</url>
+  </repository>
+  <repository>
+    <id>github-portable-text-java</id>
+    <url>https://maven.pkg.github.com/Calpano/portable-text-java</url>
+  </repository>
+</repositories>
+----
+
+.Maven dependency
+[source,xml]
+----
+<dependency>
+  <groupId>com.calpano.fontengine</groupId>
+  <artifactId>font-engine</artifactId> <!--1-->
+  <version>0.1.0</version>
+</dependency>
+----
+<1> Or `font-engine-svg` and `font-engine-woff2`, see <<modules>>.
+
+To build font-engine yourself, run `mvn install` in link:{url-vector-shapes}[vector-shapes] first, see <<modules>>.
 
 [[use]]
 == Use
 
+.Text as outlines
 [source,java]
 ----
-Font font = Font.parse(bytes);                       // TTF, OTF, WOFF
-Font other = Woff2.parse(bytes);                     // WOFF2, from font-engine-woff2
-Font bold = font.withAxes(Map.of("wght", 700.0));    // variable fonts
+Font font = Font.parse(bytes); // <1>
+Font other = Woff2.parse(bytes); // <2>
+Font bold = font.withAxes(Map.of("wght", 700.0)); // <3>
 
 GlyphRun run = bold.shaper().withLanguage("bg").withFeature("smcp", 1).shape("Щастие");
 GlyphRun column = japanese.shaper().withLanguage("ja").withVertical(true).shape("縦書き");
-GlyphRun mixed = arabic.shape("مرحبا 123");           // any script; right to left by its first letter
+GlyphRun mixed = arabic.shape("مرحبا 123"); // <4>
 double width = run.width(16);
-Path path = run.path(16, 10, 30);                    // size, x, baseline
+Path path = run.path(16, 10, 30); // <5>
 
-svg.addPath(p -> p.d(path));                         // an SvgRoot of vector-shapes-svg
+svg.addPath(p -> p.d(path)); // <6>
 ----
+<1> TTF, OTF, WOFF
+<2> WOFF2, from `font-engine-woff2`
+<3> variable fonts
+<4> any script; right to left by its first letter
+<5> size, x, baseline
+<6> an `SvgRoot` of `vector-shapes-svg`
 
 .Color fonts, with font-engine-svg
 [source,java]
@@ -37,45 +88,59 @@ byte[] ttfOrOtf = font.subsetter().withText("Only these letters").withFeature("s
 ----
 
 .Good to know
-* Lengths of `Font` and `PlacedGlyph` are in units of the font, y upwards. Those of `GlyphRun.width` and `path` are at the font size, y downwards.
+* Lengths of `Font` and `PlacedGlyph` are in units of the font, y upwards.
+  Those of `GlyphRun.width` and `path` are at the font size, y downwards.
 * `family()`, `weight()` and `italic()` say what the font is, and `axisValues()` what `withAxes` has set.
 * `GlyphRun` is both measured and drawn, so the two agree.
-* `PlacedGlyph.cluster` says which characters a glyph stands for. Glyphs are in the order in which they are seen, from left to right, so the clusters of Arabic or Hebrew go down.
-* The direction of a line is that of its first letter. Where that is wrong, such as in a line of a longer Arabic text that starts with an English word, set `Shaper.withDirection`.
-* `Shaper.withVertical` sets a line from top to bottom, as Chinese, Japanese and Korean can have it. Their characters stand upright, in the forms and distances that the font has for that; Latin, Arabic and most others are turned to the right, by link:https://www.unicode.org/reports/tr50/[UAX #50]. `x` is then the middle of the line and `baseline` its top.
-* Chinese and Japanese share characters that they draw differently. Say which with `withLanguage`, such as `ja`, `ko`, `zh-Hans` or `zh-Hant`, if the font has both.
-* `GlyphRun.path` has the plain outlines of color glyphs too. `Font.colorGlyph` says how they are painted, for renderers other than SVG.
-* A smaller font keeps the features that are on by default, and others if asked. A variable one stays variable.
-* Whether a font may be changed is up to its license. The SIL Open Font License allows it, but often reserves the name: then the new font needs another one.
+* `PlacedGlyph.cluster` says which characters a glyph stands for.
+  Glyphs are in the order in which they are seen, from left to right, so the clusters of Arabic or Hebrew go down.
+* The direction of a line is that of its first letter.
+  Where that is wrong, such as in a line of a longer Arabic text that starts with an English word, set `Shaper.withDirection`.
+* `Shaper.withVertical` sets a line from top to bottom, as Chinese, Japanese and Korean can have it.
+  Their characters stand upright, in the forms and distances that the font has for that; Latin, Arabic and most others are turned to the right, by link:https://www.unicode.org/reports/tr50/[UAX #50].
+  `x` is then the middle of the line and `baseline` its top.
+* Chinese and Japanese share characters that they draw differently.
+  Say which with `withLanguage`, such as `ja`, `ko`, `zh-Hans` or `zh-Hant`, if the font has both.
+* `GlyphRun.path` has the plain outlines of color glyphs too.
+  `Font.colorGlyph` says how they are painted, for renderers other than SVG.
+* A smaller font keeps the features that are on by default, and others if asked.
+  A variable one stays variable.
+* Whether a font may be changed is up to its license.
+  The SIL Open Font License allows it, but often reserves the name: then the new font needs another one.
 * `Font`, `Shaper`, `Subsetter` and `GlyphRun` are immutable.
-* Broken fonts give an `IllegalArgumentException`. Tables are read when needed, so it may come only when shaping or drawing.
-* Text drawn as outlines cannot be selected, searched or read aloud. Add a `title` or an invisible `text` where that matters.
+* Broken fonts give an `IllegalArgumentException`.
+  Tables are read when needed, so it may come only when shaping or drawing.
+* Text drawn as outlines cannot be selected, searched or read aloud.
+  Add a `title` or an invisible `text` where that matters.
 
 [[scope]]
 == What It Does
 
 It shapes text in all scripts of Unicode for which a font has rules, of OpenType or of Apple, as HarfBuzz does.
-The first aim was to serve the fonts of link:https://cloudeurope.eu[cloudeurope.eu]: those with all letters of the 24 official languages of the EU, in Latin, Greek and Cyrillic.
+The first aim was to serve the fonts of link:{url-cloudeurope}[cloudeurope.eu]: those with all letters of the 24 official languages of the EU, in Latin, Greek and Cyrillic.
 
+.What is supported
 Files:: TTF, OTF, TTC, WOFF and WOFF2.
 Outlines:: TrueType (`glyf`) and PostScript (`CFF`, `CFF2`).
 Variable fonts:: all axes, with widths, kerning, marks and replaced glyphs.
 Shaping:: all lookups of `GSUB` and `GPOS`, by script and language; the old table `kern`; fractions with U+2044; letters composed of marks, or taken apart, as the font needs it; and a place for marks in fonts that have none for them.
-Apple's tables:: `morx`, `mort`, `kerx`, `ankr`, `feat`, `ltag`, `trak`, and `kern` in Apple's form. Many fonts of macOS have their rules only there, such as those for Indian scripts, and Apple Color Emoji, which joins flags, families and skin colors by them.
-Scripts:: Latin, Greek, Cyrillic, Georgian, Armenian, Ethiopic, Chinese, Japanese and others that need nothing more than the rules of the font;
-Arabic, Syriac and others whose letters join; Hebrew; Thai and Lao; Korean, also from single letters;
-Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu; Khmer; Myanmar;
-and about 80 more, such as Sinhala, Tibetan, Javanese and Mongolian, by the rules of the Universal Shaping Engine.
+Apple's tables:: `morx`, `mort`, `kerx`, `ankr`, `feat`, `ltag`, `trak`, and `kern` in Apple's form. 
+Many fonts of macOS have their rules only there, such as those for Indian scripts, and Apple Color Emoji, which joins flags, families and skin colors by them.
+Scripts:: Latin, Greek, Cyrillic, Georgian, Armenian, Ethiopic, Chinese, Japanese and others that need nothing more than the rules of the font; Arabic, Syriac and others whose letters join; Hebrew; Thai and Lao; Korean, also from single letters; Bengali, Devanagari, Gujarati, Gurmukhi, Kannada, Malayalam, Odia, Tamil and Telugu; Khmer; Myanmar; and about 80 more, such as Sinhala, Tibetan, Javanese and Mongolian, by the rules of the Universal Shaping Engine.
 Direction:: text from right to left, and lines that mix both directions, by link:https://www.unicode.org/reports/tr9/[UAX #9]; and lines that mix scripts.
-Vertical text:: with the feature `vert`, the tables `vhea`, `vmtx`, `VORG` and `VVAR`, and turned glyphs. Eight columns in different scripts were compared with Chrome's, and are within a pixel of them.
+Vertical text:: with the feature `vert`, the tables `vhea`, `vmtx`, `VORG` and `VVAR`, and turned glyphs. 
+Eight columns in different scripts were compared with Chrome's, and are within a pixel of them.
 Color fonts:: glyphs painted by the table `COLR`, versions 0 and 1, with palettes, gradients, transformations, blending and variations; glyphs that are SVG (`SVG`); and those that are pictures (`sbix`, `CBDT`), such as Apple Color Emoji.
-Smaller fonts:: outlines, rules, kerning, variations and colors of some characters, with glyphs numbered anew. Fonts with Apple's tables keep these whole, and so the numbers of their glyphs; only outlines and pictures that are not needed are left out.
+Smaller fonts:: outlines, rules, kerning, variations and colors of some characters, with glyphs numbered anew.
+Fonts with Apple's tables keep these whole, and so the numbers of their glyphs; only outlines and pictures that are not needed are left out.
 
 .Not there yet
 * the size of the text for Apple's table `trak`, which sets small letters wider and large ones closer: it is always taken as 12 points, as HarfBuzz does if it is not told
-* in Apple's table `kerx`: marks attached by points of the outline, which HarfBuzz leaves out too unless it is told the size in pixels, and kerning that varies with the axes. No font of macOS 26 has either
+* in Apple's table `kerx`: marks attached by points of the outline, which HarfBuzz leaves out too unless it is told the size in pixels, and kerning that varies with the axes.
+  No font of macOS 26 has either
 * `avar` version 2, which no font of cloudeurope.eu has
-* in vertical text: short numbers upright side by side (_tate-chu-yoko_), and punctuation set closer. Both are up to who sets the text: the first with a line of its own, the second with the features `vpal`, `vhal` or `vkrn` of the font
+* in vertical text: short numbers upright side by side (_tate-chu-yoko_), and punctuation set closer.
+  Both are up to who sets the text: the first with a line of its own, the second with the features `vpal`, `vhal` or `vkrn` of the font
 * conditions for single rules in variable fonts, which are new in `FeatureVariations` 1.1
 * Arabic with two fonts for Windows from the time before Unicode, Simplified and Traditional Arabic
 * collections in WOFF2
@@ -87,11 +152,14 @@ Smaller fonts:: outlines, rules, kerning, variations and colors of some characte
 * editing fonts, and packing them as WOFF or WOFF2
 
 .Limits of color in SVG
-* SVG has no gradients around a point. They are drawn as thin wedges, up to 1.5 degrees wide.
+* SVG has no gradients around a point.
+  They are drawn as thin wedges, up to 1.5 degrees wide.
   Where such a gradient mixes the color of the text with others, that has to be known: set `withTextColor`, as `currentColor` cannot be mixed.
-* Modes of blending, which few fonts use, are written as `mix-blend-mode`. Chrome, librsvg and resvg draw it.
+* Modes of blending, which few fonts use, are written as `mix-blend-mode`.
+  Chrome, librsvg and resvg draw it.
   The mode "plus", written as `plus-lighter`, was right only in Chrome: the other two show just the upper layer.
-* Glyphs that are pictures have a fixed number of pixels, and become blurred if drawn larger. The largest ones of the font are taken.
+* Glyphs that are pictures have a fixed number of pixels, and become blurred if drawn larger.
+  The largest ones of the font are taken.
 * Glyphs that are SVG with a style sheet become an `image`, so that its rules do not count for the whole drawing.
 
 [[compare]]
@@ -106,7 +174,7 @@ Corrections are welcome.
 |===
 |
 |font-engine
-|link:https://harfbuzz.github.io[HarfBuzz] 15
+|link:{url-harfbuzz}[HarfBuzz] 15
 |link:https://github.com/foliojs/fontkit[fontkit] 3.1
 |link:https://github.com/opentypejs/opentype.js[opentype.js] 2.0
 |link:https://pdfbox.apache.org[FontBox] 4.0
@@ -138,13 +206,16 @@ Corrections are welcome.
 
 .Partly
 * HarfBuzz reads WOFF and WOFF2 only through FreeType, if that is built in.
-* opentype.js needs another library to unpack WOFF2. By default it applies ligatures, but few other features; it has shaping for Arabic and Thai, but none for Hebrew or Indic scripts.
-* FontBox applies `ccmp`, `liga` and `clig` to Latin, and has rules for Bengali, Devanagari, Gujarati and Tamil. Its kerning is that of the table `kern`.
+* opentype.js needs another library to unpack WOFF2.
+  By default it applies ligatures, but few other features; it has shaping for Arabic and Thai, but none for Hebrew or Indic scripts.
+* FontBox applies `ccmp`, `liga` and `clig` to Latin, and has rules for Bengali, Devanagari, Gujarati and Tamil.
+  Its kerning is that of the table `kern`.
 * fontkit draws color glyphs of the tables `sbix` and `COLR`, the latter in version 0.
 
 .Which one to take
 font-engine:: One result on the JVM and in the browser, in all scripts, as outlines, without native code.
-HarfBuzz:: Speed. It is the reference that font-engine is tested against.
+HarfBuzz:: Speed.
+It is the reference that font-engine is tested against.
 fontkit:: JavaScript only.
 opentype.js:: JavaScript only, to edit and write fonts too.
 FontBox:: PDF files, and fonts inside them.
@@ -153,57 +224,118 @@ Java2D:: Text on the screen or in images, on the JVM only.
 [[modules]]
 == Modules
 
-font-engine:: Reads, shapes, outlines, and writes smaller fonts. Depends on `vector-shapes-api`.
-font-engine-svg:: Draws text as SVG, with color glyphs. Depends on `vector-shapes-svg`.
-font-engine-woff2:: WOFF2, apart because Brotli has a dictionary of 120 kB.
-font-engine-j2cl:: Checks the J2CL build. Built only with `-Pjs`.
+.Modules
+link:font-engine[font-engine]:: Reads, shapes, outlines, and writes smaller fonts.
+Depends on `vector-shapes-api`.
+link:font-engine-svg[font-engine-svg]:: Draws text as SVG, with color glyphs.
+Depends on `vector-shapes-svg`.
+link:font-engine-woff2[font-engine-woff2]:: WOFF2, apart because Brotli has a dictionary of 120 kB.
+JavaScript can load that on its own, see <<size>>.
+link:font-engine-j2cl[font-engine-j2cl]:: Checks the J2CL build, and builds the <<demo>>.
+Built only with `-Pjs`.
 
+.Build
 [source,console]
 ----
-$ mvn install          # JVM build and tests
-$ mvn -Pjs verify      # also J2CL; needs node, downloads J2CL and Closure
+$ mvn install <1>
+$ mvn -Pjs verify <2>
+----
+<1> JVM build and tests
+<2> also J2CL; needs node, downloads J2CL and Closure
+
+[[demo]]
+== Demo
+
+A page that shows what font-engine reads and draws, in the browser: metrics, metadata, glyphs with the points of their outlines, and shaped text, with sliders for the axes of variable fonts.
+It offers a TTF, an OTF, a WOFF and a WOFF2 font, and takes one of your own, which stays in the browser.
+The helper lines are pink, as on link:{url-cloudeurope}[cloudeurope.eu].
+
+.Build and open the demo
+[source,console]
+----
+$ mvn -Pjs -pl font-engine-j2cl -am package -DskipTests
+$ python3 -m http.server -d font-engine-j2cl/target/demo 8000 <1>
+----
+<1> then open link:http://localhost:8000[]; browsers do not load the fonts from a file
+
+The page is in link:font-engine-j2cl/src/demo[], the class it calls in link:font-engine-j2cl/src/main/java/com/calpano/fontengine/j2cl/Demo.java[`Demo`].
+
+[[size]]
+== Size of the JavaScript
+
+Closure leaves out what is not used.
+Compressed with gzip, as of 2026-12-21:
+
+.Size of the script
+[cols="3,1",options="header"]
+|===
+|What is used |kB
+|Reading TTF, OTF and WOFF, shaping, and outlines |95
+|and WOFF2, with the dictionary in a file |102
+|and WOFF2, with the built-in dictionary |168
+|===
+
+The file is link:font-engine-woff2/src/main/resources/com/calpano/fontengine/woff2/brotli-dictionary.bin[`com/calpano/fontengine/woff2/brotli-dictionary.bin`] in the jar of `font-engine-woff2`: 58 kB with gzip, 27 kB with Brotli.
+Serve it next to the script, load it when `Woff2.isWoff2(bytes)` says so, and keep it for other fonts:
+
+[source,java]
+----
+Font font = Woff2.parse(bytes, dictionary);
 ----
 
-`vector-shapes` is not on Maven Central yet. Run `mvn install` there first.
+All 449 WOFF2 files of cloudeurope.eu need it.
+If `Woff2.parse(bytes)` is called anywhere, the built-in one is in the script too.
 
 [[tests]]
 == What the Tests Check
 
-The unit tests use small fonts, and compare with what link:https://harfbuzz.github.io[HarfBuzz] says of them.
-The order of mixed directions is compared with a part of Unicode's test for it. `BidiFile`, in the test classes, runs all of it: 91,707 lines, none wrong.
+The unit tests use small fonts, and compare with what link:{url-harfbuzz}[HarfBuzz] says of them.
+The order of mixed directions is compared with a part of Unicode's test for it.
+link:font-engine/src/test/java/com/calpano/fontengine/BidiFile.java[`BidiFile`], in the test classes, runs all of it: 91,707 lines, none wrong.
 They also damage the fonts at random, thousands of times: that must give an `IllegalArgumentException` or work.
-`showcase.test.js` compares the output of JavaScript with that of the JVM, byte by byte.
+link:font-engine-j2cl/src/test/js/showcase.test.js[`showcase.test.js`] compares the output of JavaScript with that of the JVM, byte by byte.
 
 .With all fonts of cloudeurope.eu, which has to be there with its pipeline run once; each needs seconds
 [source,console]
 ----
-$ tools/conformance/run.sh ../cloudeurope.eu /tmp/conformance       # needs uv
-$ mvn test-compile                                                  # for those below
-$ tools/conformance/scripts.py /tmp/scripts ../harfbuzz /System/Library/Fonts     # source of HarfBuzz, any fonts
+$ tools/conformance/run.sh ../cloudeurope.eu /tmp/conformance <1>
+$ mvn test-compile <2>
+$ tools/conformance/scripts.py /tmp/scripts ../harfbuzz /System/Library/Fonts <3>
 $ tools/conformance/lines.py /tmp/lines /System/Library/Fonts
 $ tools/conformance/pairs.py ../cloudeurope.eu /tmp/pairs
 $ tools/conformance/subset.py ../cloudeurope.eu/data/fonts.json /tmp/subset ../cloudeurope.eu/.cache/google-fonts ../cloudeurope.eu/.cache/upstream
 $ tools/conformance/subset.py scripts /tmp/subset2 /System/Library/Fonts/Supplemental
-$ tools/conformance/color.py /tmp/color Noto-COLRv1.ttf             # any color font; needs Chrome
+$ tools/conformance/color.py /tmp/color Noto-COLRv1.ttf <4>
 ----
+<1> needs uv
+<2> for those below
+<3> source of HarfBuzz, any fonts
+<4> any color font; needs Chrome
 
-run.sh:: Shapes texts in all 24 languages and random ones, with every TTF and OTF file, variable ones at four places on their axes.
+.What the checks compare
+link:tools/conformance/run.sh[run.sh]:: Shapes texts in all 24 languages and random ones, with every TTF and OTF file, variable ones at four places on their axes.
 Glyphs, clusters, positions and outlines have to be those of HarfBuzz.
 As of 2026-12-21, none of 440,148 comparisons differ.
-scripts.py:: Shapes the texts of HarfBuzz's own tests, and random words in every script that a font has, one piece at a time; for fonts with emoji, also random sequences of these.
+link:tools/conformance/scripts.py[scripts.py]:: Shapes the texts of HarfBuzz's own tests, and random words in every script that a font has, one piece at a time; for fonts with emoji, also random sequences of these.
 As of 2026-12-21, 127,419 texts were compared, in 1453 fonts, among them all of macOS, and 28 differ or could not be compared.
 Twelve are of the two fonts for Windows under "Not there yet", and six of one font with `FeatureVariations` 1.1.
 Three fonts have broken rules, which HarfBuzz skips and font-engine refuses; one has no table for Unicode, one no table `head`; one is in an old format of the Mac; and HarfBuzz gives up on four, three of which have rules made to never end.
 Left out are options that font-engine does not have, and fonts of older versions of macOS.
 With `APPLE=1`, only fonts with Apple's tables, or `kern`, are taken: 73,196 texts in 412 fonts of macOS, and none differ.
-With `VERTICAL=1`, the words stand upright from top to bottom, and variable fonts are at places by chance on their axes. With three seeds, that is 363,936 texts in 733 fonts, and only the font without a table `head` is refused. With other fonts, a few positions were off by one unit, where HarfBuzz rounds a number just below a half up, as it calculates with 24 bits.
-lines.py:: Shapes random lines that mix scripts and directions. HarfBuzz gets the same pieces.
-Every third line is vertical. With 823 fonts, all 65,840 lines are the same.
-pairs.py:: Compares each glyph of the 449 WOFF2 files with the TTF or OTF file it was made of. All 2.95 million are the same.
-subset.py:: Writes a smaller version of each font, and has HarfBuzz shape the same texts with both, at up to three places on the axes.
+With `VERTICAL=1`, the words stand upright from top to bottom, and variable fonts are at places by chance on their axes.
+With three seeds, that is 363,936 texts in 733 fonts, and only the font without a table `head` is refused.
+With other fonts, a few positions were off by one unit, where HarfBuzz rounds a number just below a half up, as it calculates with 24 bits.
+link:tools/conformance/lines.py[lines.py]:: Shapes random lines that mix scripts and directions.
+HarfBuzz gets the same pieces.
+Every third line is vertical.
+With 823 fonts, all 65,840 lines are the same.
+link:tools/conformance/pairs.py[pairs.py]:: Compares each glyph of the 449 WOFF2 files with the TTF or OTF file it was made of.
+All 2.95 million are the same.
+link:tools/conformance/subset.py[subset.py]:: Writes a smaller version of each font, and has HarfBuzz shape the same texts with both, at up to three places on the axes.
 Positions and outlines have to be the same, and link:https://github.com/khaledhosny/ots[OTS], which browsers check fonts with, has to accept the file.
-With 490 fonts there is no difference, and neither with `scripts`, which takes random words in every script, with 466 fonts. With `APPLE=1`, neither for the other fonts of macOS with Apple's tables.
-color.py:: Compares pictures of color glyphs with how Chrome draws them with the font itself.
+With 490 fonts there is no difference, and neither with `scripts`, which takes random words in every script, with 466 fonts.
+With `APPLE=1`, neither for the other fonts of macOS with Apple's tables.
+link:tools/conformance/color.py[color.py]:: Compares pictures of color glyphs with how Chrome draws them with the font itself.
 With Noto Color Emoji, Nabla, Bungee Spice and Twemoji, one of 1454 glyphs differs in more than 1 % of its cell, by 1.2 %.
 Of the 200 test glyphs of link:https://github.com/googlefonts/color-fonts[color-fonts], 3 do, with stripes about as thin as a pixel.
 Chrome does not draw glyphs that are SVG, so these are compared with the same font as `COLR`: with Noto Color Emoji, Nabla and Bungee Spice, none of 1084 differs by more than 1 %.
@@ -212,14 +344,15 @@ Of 368 emoji as pictures in `CBDT` none does, and of 84 of Apple Color Emoji one
 [[generated]]
 == Generated Sources
 
-tools/gen-unicode.py:: `UnicodeData`, `ShapingData` and `Script`, from the files of Unicode and the sources of HarfBuzz
-tools/gen-brotli.py:: `BrotliData`, from the sources of Google's Brotli
-tools/gen-fixtures.py, tools/gen-script-fixtures.py, tools/gen-apple-fixtures.py:: the fonts of the unit tests, and what HarfBuzz says of them
+.Generators
+link:tools/gen-unicode.py[]:: `UnicodeData`, `ShapingData` and `Script`, from the files of Unicode and the sources of HarfBuzz
+link:tools/gen-brotli.py[]:: `BrotliData`, `BrotliDictionary` and `brotli-dictionary.bin`, from the sources of Google's Brotli
+link:tools/gen-fixtures.py[], link:tools/gen-script-fixtures.py[], link:tools/gen-apple-fixtures.py[]:: the fonts of the unit tests, and what HarfBuzz says of them
 
 [[changes]]
 == Changes
 
-See link:CHANGELOG.adoc[].
+See xref:CHANGELOG.adoc[the changelog].
 
 [[license]]
 == License
@@ -227,6 +360,8 @@ See link:CHANGELOG.adoc[].
 link:LICENSE[MIT License], copyright (c) 2026 Max Völkel.
 
 Parts come from other projects or are modeled on them: HarfBuzz, Brotli, puff and the Unicode Character Database.
-link:CREDITS.txt[] says what is from whom, and link:licenses/[] has their licenses. All are permissive, and ask that their notices are kept.
+link:CREDITS.txt[] says what is from whom, and link:licenses/[] has their licenses.
+All are permissive, and ask that their notices are kept.
 
-The jars have all of it under `META-INF`. JavaScript compiled by J2CL has not: who publishes that has to add `LICENSE`, `CREDITS.txt` and `licenses`.
+The jars have all of it under `META-INF`.
+JavaScript compiled by J2CL has not: who publishes that has to add `LICENSE`, `CREDITS.txt` and `licenses`.

@@ -1,0 +1,103 @@
+name: font-engine release
+
+# Publishes font-engine, font-engine-woff2, font-engine-svg and their parent to GitHub Packages and makes a GitHub
+# release, on a tag such as v0.1.0. The tag's version replaces the -SNAPSHOT version of the poms for this build only;
+# nothing is committed. vector-shapes becomes its release without -SNAPSHOT, which must already be in GitHub Packages.
+# font-engine-j2cl only checks the J2CL build and builds the demo; it is not published.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Read the version from the tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is not vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          overwrite-settings: false
+
+      # Both repositories of the profile github-packages in pom.xml, and distributionManagement's "github", log in
+      # with GITHUB_TOKEN. setup-java writes only one server, so this writes the settings itself.
+      - name: Write the Maven settings
+        run: |
+          mkdir -p ~/.m2
+          cat > ~/.m2/settings.xml <<'XML'
+          <settings>
+            <servers>
+              <server>
+                <id>github</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+              <server>
+                <id>github-portable-text-java</id>
+                <username>${env.GITHUB_ACTOR}</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          XML
+
+      # For the comparison of J2CL's output with the JVM's.
+      - name: Set up Node 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+
+      # The plugins by their full names: a prefix such as versions: makes Maven look them up in Central's metadata,
+      # which has failed on GitHub's runners.
+      - name: Set the versions
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mvn -B -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
+          snapshot=$(mvn -B -q org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate -Dexpression=vector-shapes.version -DforceStdout)
+          mvn -B -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set-property -Dproperty=vector-shapes.version -DnewVersion="${snapshot%-SNAPSHOT}" \
+            -DgenerateBackupPoms=false
+          echo "vector-shapes ${snapshot%-SNAPSHOT}"
+
+      # Every test, those in JavaScript too: nothing is published before they have passed. The JVM build fetches
+      # vector-shapes and portable-text-xml from GitHub Packages. j2cl-maven-plugin looks for the dependencies of a
+      # dependency in Central only, and refuses a file that Maven's tracking file says came from elsewhere ("present,
+      # but unavailable"); without the tracking files it takes them as they are.
+      - name: Build and test
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mvn -B -Pgithub-packages verify
+          find ~/.m2/repository/com/calpano/vectorshapes ~/.m2/repository/com/calpano/portabletext \
+            -name _remote.repositories -delete
+          mvn -B -Pjs,github-packages verify
+
+      - name: Deploy to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: mvn -B -Pgithub-packages deploy -DskipTests
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --title "font-engine $VERSION" \
+            --notes "The modules are in GitHub Packages as com.calpano.fontengine:font-engine, font-engine-woff2 and font-engine-svg:$VERSION; see the README for how to use them. They need Java 21 or later. See CHANGELOG.adoc for what is new."

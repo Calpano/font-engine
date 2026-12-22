@@ -31,9 +31,10 @@ Universal Shaping Engine data - https://github.com/microsoft/font-tools
 Brotli - https://github.com/google/brotli, version 1.1.0
     Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors
     License: MIT, licenses/brotli.txt
-    Used for: BrotliData has its dictionary, transforms and context table,
-    converted by tools/gen-brotli.py. Brotli is written in Java after RFC 7932
-    and uses its table for the lengths of codes.
+    Used for: BrotliData, BrotliDictionary and brotli-dictionary.bin have its
+    dictionary, transforms and context table, converted by tools/gen-brotli.py.
+    Brotli is written in Java after RFC 7932 and uses its table for the lengths
+    of codes.
 
 puff, part of zlib - https://github.com/madler/zlib/tree/master/contrib/puff
     Copyright (C) 2002-2013 Mark Adler
@@ -95,6 +96,19 @@ Noto Sans and Noto Naskh Arabic - https://github.com/notofonts
     Used for: arabic.ttf, balinese.ttf, devanagari.ttf, hangul.ttf, hebrew.ttf,
     japanese.ttf, khmer.ttf, malayalam.ttf, myanmar.ttf and thai.ttf, which have a few of
     their characters.
+
+Open Sans - https://github.com/googlefonts/opensans
+    Copyright 2020 The Open Sans Project Authors
+Open Runde - https://github.com/lauridskern/open-runde
+    Copyright 2023 Laurids Kern; based on Inter, (c) 2016 The Inter Project Authors
+Alegreya - https://github.com/huertatipografica/Alegreya
+    Copyright 2011 The Alegreya Project Authors
+JetBrains Mono - https://github.com/JetBrains/JetBrainsMono
+    Copyright 2020 The JetBrains Mono Project Authors
+    License of all four: SIL Open Font License 1.1, each in
+    font-engine-j2cl/src/demo/fonts/*-OFL.txt
+    Used for: the demo page, unchanged; Alegreya converted to WOFF, and
+    JetBrains Mono as WOFF2 from cloudeurope.eu.
 
 Test glyphs of color-fonts - https://github.com/googlefonts/color-fonts
     By the authors of color-fonts. License: Apache License 2.0,

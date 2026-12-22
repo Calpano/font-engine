@@ -91,6 +91,24 @@ class FontTest {
         assertThat(other.italic()).isFalse();
     }
 
+    @Test
+    void saysWhatIsInIt() throws IOException {
+        Font font = font("variable.ttf");
+        assertThat(font.name(4)).isEqualTo("Brygada 1918 Italic");
+        assertThat(font.name(5)).isEqualTo("Version 3.006");
+        assertThat(font.name(13)).startsWith("This Font Software is licensed under the SIL Open Font License");
+        assertThat(font.name(999)).isNull();
+        assertThat(font.capHeight()).isEqualTo(670);
+        assertThat(font.xHeight()).isEqualTo(460);
+        assertThat(font.tables().keySet()).containsExactly("GDEF", "GPOS", "GSUB", "HVAR", "OS/2", "STAT", "avar", "cmap", "fvar",
+                "gasp", "glyf", "gvar", "head", "hhea", "hmtx", "loca", "maxp", "name", "post").inOrder();
+        assertThat(font.tables().get("head")).isEqualTo(54);
+        Font other = font("postscript.otf");
+        assertThat(other.name(13)).isNull();
+        assertThat(other.capHeight()).isEqualTo(2048);
+        assertThat(other.xHeight()).isEqualTo(1536);
+    }
+
     /** For tests of fallback from one font to another. */
     @Test
     void oneFontHasOtherCharacters() throws IOException {

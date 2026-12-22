@@ -2,7 +2,11 @@ package com.calpano.fontengine.woff2;
 
 import com.calpano.fontengine.Font;
 
-/** Reads fonts in the format WOFF2. */
+/**
+ * Reads fonts in the format WOFF2. That needs the dictionary of Brotli, which is half of the code of this module once
+ * compiled to JavaScript. To load it only when a font needs it, use {@link #parse(byte[], byte[])} alone: Closure then leaves
+ * the built-in one out.
+ */
 public final class Woff2 {
 
     private static final int SIGNATURE = 0x774F4632;
@@ -21,11 +25,24 @@ public final class Woff2 {
 
     /** @throws IllegalArgumentException if it is not WOFF2, or broken, or a collection of fonts */
     public static Font parse(byte[] file) throws IllegalArgumentException {
-        return Font.parse(unpacked(file));
+        return Font.parse(unpacked(file, BrotliDictionary.builtIn()));
+    }
+
+    /**
+     * Reads a font with a dictionary that is not part of the code.
+     *
+     * @param dictionary the file {@code brotli-dictionary.bin}, which is in the jar beside this class
+     * @throws IllegalArgumentException if that is another file, or the font is not WOFF2, or broken, or a collection of fonts
+     */
+    public static Font parse(byte[] file, byte[] dictionary) throws IllegalArgumentException {
+        if (!BrotliDictionary.isRight(dictionary)) {
+            throw new IllegalArgumentException("this is not the dictionary of Brotli");
+        }
+        return Font.parse(unpacked(file, dictionary));
     }
 
     /** The font as TTF or OTF, without checksums. */
-    static byte[] unpacked(byte[] file) {
+    private static byte[] unpacked(byte[] file, byte[] dictionary) {
         Stream in = new Stream(file);
         if (in.i32() != SIGNATURE) {
             throw new IllegalArgumentException("this is no WOFF2 font");
@@ -58,7 +75,7 @@ public final class Woff2 {
                 throw new IllegalArgumentException("WOFF2 font is too large");
             }
         }
-        byte[] data = Brotli.decompress(file, in.at(packed), packed, total);
+        byte[] data = Brotli.decompress(file, in.at(packed), packed, total, dictionary);
         byte[][] tables = new byte[n][];
         int glyf = -1;
         int loca = -1;

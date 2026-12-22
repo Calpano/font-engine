@@ -20,6 +20,16 @@
     </license>
   </licenses>
 
+  <!-- Releases go to GitHub Packages, from .github/workflows/release.yml on a tag vX.Y.Z.
+       The server id matches what actions/setup-java writes into settings.xml. -->
+  <distributionManagement>
+    <repository>
+      <id>github</id>
+      <name>GitHub Packages</name>
+      <url>https://maven.pkg.github.com/Calpano/font-engine</url>
+    </repository>
+  </distributionManagement>
+
   <modules>
     <module>font-engine</module>
     <module>font-engine-woff2</module>
@@ -33,12 +43,36 @@
 
     <junit.version>5.11.4</junit.version>
     <truth.version>1.4.5</truth.version>
+    <!-- a release depends on the release of this number without -SNAPSHOT, see .github/workflows/release.yml -->
     <vector-shapes.version>0.1.0-SNAPSHOT</vector-shapes.version>
     <jsinterop.version>2.1.0</jsinterop.version>
     <j2cl-maven-plugin.version>0.24.4</j2cl-maven-plugin.version>
   </properties>
 
   <profiles>
+    <!-- Reads the releases of vector-shapes, and of portable-text-java that vector-shapes-svg needs, from GitHub Packages,
+         which needs a token there, as in the release workflow. -->
+    <profile>
+      <id>github-packages</id>
+      <repositories>
+        <repository>
+          <id>github</id>
+          <name>GitHub Packages of vector-shapes</name>
+          <url>https://maven.pkg.github.com/Calpano/vector-shapes</url>
+          <snapshots>
+            <enabled>false</enabled>
+          </snapshots>
+        </repository>
+        <repository>
+          <id>github-portable-text-java</id>
+          <name>GitHub Packages of portable-text-java</name>
+          <url>https://maven.pkg.github.com/Calpano/portable-text-java</url>
+          <snapshots>
+            <enabled>false</enabled>
+          </snapshots>
+        </repository>
+      </repositories>
+    </profile>
     <!-- Transpiles the engine with J2CL and compares its output with the JVM's. Downloads J2CL and Closure, needs node. -->
     <profile>
       <id>js</id>

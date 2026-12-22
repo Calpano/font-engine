@@ -156,6 +156,40 @@ public final class Font {
         return name == null || family != null ? family : Names.find(name, 1);
     }
 
+    /**
+     * A text of the table {@code name}, in English if there is one, or null if the font has none: such as 0 copyright, 1 family,
+     * 2 style, 4 full name, 5 version, 6 PostScript name, 8 maker, 9 designer, 11 web page of the maker, 13 license and 14 its web
+     * page.
+     */
+    public String name(int id) {
+        Bytes name = tables.get("name");
+        return name == null ? null : Names.find(name, id);
+    }
+
+    /** The tags of its tables, sorted, with the size of each in bytes, unpacked. */
+    public Map<String, Integer> tables() {
+        return Collections.unmodifiableMap(tables.sizes());
+    }
+
+    /** How high capital letters are, by {@code OS/2}; for fonts that do not say it, the top of the letter H, or 0 if there is none. */
+    public double capHeight() {
+        return height("cpht", 88, 'H');
+    }
+
+    /** How high small letters without ascenders are, by {@code OS/2}; for fonts that do not say it, the top of the letter x, or 0. */
+    public double xHeight() {
+        return height("xhgt", 86, 'x');
+    }
+
+    private double height(String tag, int inOs2, int letter) {
+        Bytes os2 = tables.get("OS/2");
+        if (os2 != null && os2.u16(0) >= 2 && os2.length() >= 90 && os2.i16(inOs2) > 0) {
+            return os2.i16(inOs2) + change(tag);
+        }
+        int glyph = glyph(letter);
+        return glyph == 0 ? 0 : Math.max(0, box(glyph)[1]);
+    }
+
     /** As in CSS, 400 is regular and 700 bold: of a variable font, where it is on its axis {@code wght}. Some thin fonts say 250. */
     public double weight() {
         Bytes os2 = tables.get("OS/2");

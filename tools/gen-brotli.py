@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes BrotliData.java from the sources of Google's Brotli: gen-brotli.py <folder with dictionary.bin, transform.c, context.c>"""
+"""Writes BrotliData.java, BrotliDictionary.java and brotli-dictionary.bin from the sources of Google's Brotli: gen-brotli.py <folder with dictionary.bin, transform.c, context.c>"""
 import os, re, sys, zlib
 D = sys.argv[1]
 words = open(D + '/dictionary.bin', 'rb').read()
@@ -29,7 +29,8 @@ text = words.decode('latin1'); size = 24000
 parts = [text[i:i + size] for i in range(0, len(text), size)]
 fields = '\n\n'.join(f'    private static final String WORDS_{i} = {literal(p)};' for i, p in enumerate(parts))
 affixes = ',\n            '.join('"' + java(a) + '"' for a in affix)
-open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../font-engine-woff2/src/main/java/com/calpano/fontengine/woff2/BrotliData.java'), 'w').write(f'''package com.calpano.fontengine.woff2;
+MAIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../font-engine-woff2/src/main/%s/com/calpano/fontengine/woff2/')
+open(MAIN % 'java' + 'BrotliData.java', 'w').write(f'''package com.calpano.fontengine.woff2;
 
 /**
  * The tables of RFC 7932, written by {{@code tools/gen-brotli.py}} from Google's Brotli, version 1.1.0:
@@ -50,17 +51,56 @@ final class BrotliData {{
     static final String[] AFFIXES = {{
             {affixes}
     }};
+}}
+''')
+os.makedirs(MAIN % 'resources', exist_ok=True); open(MAIN % 'resources' + 'brotli-dictionary.bin', 'wb').write(words)
+open(MAIN % 'java' + 'BrotliDictionary.java', 'w').write(f'''package com.calpano.fontengine.woff2;
 
-    /** The words of 4 letters, then those of 5, up to 24. */
-    static final String[] WORDS = words();
+/**
+ * The dictionary of RFC 7932, written by {{@code tools/gen-brotli.py}} from Google's Brotli, version 1.1.0:
+ * copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors, MIT license, see {{@code licenses/brotli.txt}}.
+ * It has the words of 4 letters, then those of 5, up to 24. The file {{@code brotli-dictionary.bin}} is the same. Apart from
+ * {{@link BrotliData}}, so that JavaScript can do without it.
+ */
+final class BrotliDictionary {{
 
-    /** How many {{@code char}}s each part of {{@link #WORDS}} has, but the last. */
-    static final int PART = {size};
+    private static final int SIZE = {len(words)};
+    private static final int CRC = 0x{zlib.crc32(words):08x};
+    private static byte[] bytes;
+
+    private BrotliDictionary() {{
+    }}
+
+    /** Whether this is the dictionary, by its checksum: with another, fonts would be broken without a sign of it. */
+    static boolean isRight(byte[] dictionary) {{
+        if (dictionary.length != SIZE) {{
+            return false;
+        }}
+        int crc = -1;
+        for (byte b : dictionary) {{
+            crc ^= b & 0xFF;
+            for (int k = 0; k < 8; k++) {{
+                crc = crc >>> 1 ^ (0xEDB88320 & -(crc & 1));
+            }}
+        }}
+        return ~crc == CRC;
+    }}
+
+    /** Not to be changed. */
+    static byte[] builtIn() {{
+        if (bytes == null) {{
+            byte[] all = new byte[SIZE];
+            int n = 0;
+            for (String part : new String[]{{{', '.join(f'WORDS_{i}' for i in range(len(parts)))}}}) {{
+                for (int i = 0; i < part.length(); i++) {{
+                    all[n++] = (byte) part.charAt(i);
+                }}
+            }}
+            bytes = all;
+        }}
+        return bytes;
+    }}
 
 {fields}
-
-    private static String[] words() {{
-        return new String[]{{{', '.join(f'WORDS_{i}' for i in range(len(parts)))}}};
-    }}
 }}
 ''')

@@ -4,6 +4,7 @@ import com.calpano.fontengine.Font;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -24,6 +25,21 @@ class Woff2Test {
         assertThat(ComparePairs.difference(ComparePairs.read(FONTS + "variable.woff2"),
                 ComparePairs.read(FONTS + "variable.ttf"), glyphs)).isNull();
         assertThat(glyphs.get()).isGreaterThan(50);
+    }
+
+    /** The file in the jar is the same as the built-in dictionary; any other is refused. */
+    @Test
+    void readsTheDictionaryFromAFile() throws IOException {
+        byte[] font = Files.readAllBytes(Path.of(FONTS + "variable.woff2"));
+        byte[] dictionary;
+        try (InputStream in = Woff2.class.getResourceAsStream("brotli-dictionary.bin")) {
+            dictionary = in.readAllBytes();
+        }
+        assertThat(dictionary).isEqualTo(BrotliDictionary.builtIn());
+        assertThat(ComparePairs.difference(Woff2.parse(font, dictionary), Woff2.parse(font), new AtomicInteger())).isNull();
+        dictionary[70000] ^= 1;
+        assertThrows(IllegalArgumentException.class, () -> Woff2.parse(font, dictionary));
+        assertThrows(IllegalArgumentException.class, () -> Woff2.parse(font, new byte[0]));
     }
 
     @Test

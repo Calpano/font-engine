@@ -24,6 +24,8 @@
     <resources>
       <!-- the licenses, for the jar and the sources jar; not directly from "..", as the J2CL plugin would copy all of that -->
       <resource><directory>${project.build.directory}/notices</directory></resource>
+      <!-- the dictionary of Brotli as a file, for JavaScript that loads it apart -->
+      <resource><directory>src/main/resources</directory></resource>
     </resources>
     <plugins>
       <!-- J2CL transpiles sources. It finds them in the usual jar, so that projects need no second dependency for them -->
