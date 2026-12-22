@@ -8,6 +8,14 @@ on:
   push:
     tags: ['v*']
 
+# Maven retries a download that Central refuses with 429 or 503, after a longer wait than by default.
+env:
+  MAVEN_OPTS: >-
+    -Daether.connector.http.retryHandler.count=8
+    -Daether.connector.http.retryHandler.interval=15000
+    -Daether.connector.http.retryHandler.intervalMax=120000
+    -Daether.connector.http.retryHandler.serviceUnavailable=429,503
+
 permissions:
   contents: write
   packages: write
@@ -64,17 +72,17 @@ jobs:
         with:
           node-version: '22'
 
-      # The plugins by their full names: a prefix such as versions: makes Maven look them up in Central's metadata,
-      # which has failed on GitHub's runners.
+      # With sed, not versions-maven-plugin: this step downloads nothing, as Central has answered GitHub's runners with
+      # 429 Too Many Requests.
       - name: Set the versions
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          mvn -B -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
-          snapshot=$(mvn -B -q org.apache.maven.plugins:maven-help-plugin:3.5.1:evaluate -Dexpression=vector-shapes.version -DforceStdout)
-          mvn -B -q org.codehaus.mojo:versions-maven-plugin:2.18.0:set-property -Dproperty=vector-shapes.version -DnewVersion="${snapshot%-SNAPSHOT}" \
-            -DgenerateBackupPoms=false
-          echo "vector-shapes ${snapshot%-SNAPSHOT}"
+          current=$(sed -n 's:^  <version>\(.*\)</version>$:\1:p' pom.xml | head -1)
+          sed -i "s:<version>$current</version>:<version>$VERSION</version>:" pom.xml */pom.xml
+          sed -i -E 's:(<vector-shapes.version>[^<]*)-SNAPSHOT<:\1<:' pom.xml
+          grep -c "<version>$VERSION</version>" pom.xml */pom.xml
+          grep "<vector-shapes.version>" pom.xml
 
       # Every test, those in JavaScript too: nothing is published before they have passed. The JVM build fetches
       # vector-shapes and portable-text-xml from GitHub Packages. j2cl-maven-plugin looks for the dependencies of a
