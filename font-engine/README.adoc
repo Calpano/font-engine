@@ -1,0 +1,43 @@
+= font-engine
+:toc:
+:icons: font
+:src: src/main/java/com/calpano/fontengine
+
+Reads TTF, OTF and WOFF fonts, shapes text with them, and gives the letters as outlines.
+It also writes smaller fonts with only some characters.
+
+This is the core module of xref:../README.adoc[font-engine]; the others build on it.
+It depends only on `vector-shapes-api`, for the `Path` of the outlines.
+
+[[use]]
+== Use
+
+[source,java]
+----
+Font font = Font.parse(bytes); // <1>
+GlyphRun run = font.shaper().withLanguage("bg").shape("Щастие");
+double width = run.width(16);
+Path path = run.path(16, 10, 30); // <2>
+byte[] smaller = font.subsetter().withText("Only these letters").toBytes();
+----
+<1> for WOFF2, use xref:../font-engine-woff2/README.adoc[font-engine-woff2]
+<2> size, x, baseline
+
+See xref:../README.adoc#install[how to install it], xref:../README.adoc#use[more examples] and xref:../README.adoc#scope[what is supported].
+
+[[classes]]
+== Main Classes
+
+.Where to start
+link:{src}/Font.java[`Font`]:: A parsed font: names, metrics, axes, outlines and color glyphs.
+link:{src}/Shaper.java[`Shaper`]:: Turns text into glyphs, with a language, features and a direction.
+link:{src}/GlyphRun.java[`GlyphRun`]:: Shaped text, to measure and to draw.
+link:{src}/Subsetter.java[`Subsetter`]:: Writes a smaller font.
+link:{src}/Paint.java[`Paint`]:: How a color glyph is painted, for renderers of your own.
+For SVG, xref:../font-engine-svg/README.adoc[font-engine-svg] does it.
+
+[[tests]]
+== Tests
+
+The unit tests compare with what HarfBuzz says of the small fonts in link:src/test/resources/fonts[].
+The main README tells xref:../README.adoc#tests[what else is checked], and xref:../README.adoc#generated[which sources are generated].

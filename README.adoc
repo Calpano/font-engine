@@ -224,14 +224,16 @@ Java2D:: Text on the screen or in images, on the JVM only.
 [[modules]]
 == Modules
 
+Each has a README of its own.
+
 .Modules
-link:font-engine[font-engine]:: Reads, shapes, outlines, and writes smaller fonts.
+xref:font-engine/README.adoc[font-engine]:: Reads, shapes, outlines, and writes smaller fonts.
 Depends on `vector-shapes-api`.
-link:font-engine-svg[font-engine-svg]:: Draws text as SVG, with color glyphs.
+xref:font-engine-svg/README.adoc[font-engine-svg]:: Draws text as SVG, with color glyphs.
 Depends on `vector-shapes-svg`.
-link:font-engine-woff2[font-engine-woff2]:: WOFF2, apart because Brotli has a dictionary of 120 kB.
+xref:font-engine-woff2/README.adoc[font-engine-woff2]:: WOFF2, apart because Brotli has a dictionary of 120 kB.
 JavaScript can load that on its own, see <<size>>.
-link:font-engine-j2cl[font-engine-j2cl]:: Checks the J2CL build, and builds the <<demo>>.
+xref:font-engine-j2cl/README.adoc[font-engine-j2cl]:: Checks the J2CL build, and builds the <<demo>>.
 Built only with `-Pjs`.
 
 .Build

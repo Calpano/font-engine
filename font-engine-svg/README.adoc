@@ -1,0 +1,36 @@
+= font-engine-svg
+:toc:
+:icons: font
+
+Draws shaped text as SVG, also with the colors, gradients and blending of color fonts.
+
+This is a module of xref:../README.adoc[font-engine].
+It depends on xref:../font-engine/README.adoc[the core module] and on `vector-shapes-svg`.
+For text in one color, the core module is enough: `GlyphRun.path` gives its outlines.
+
+[[use]]
+== Use
+
+[source,java]
+----
+SvgG group = SvgGlyphs.DEFAULT // <1>
+        .withTextColor(SvgColor.BLACK) // <2>
+        .withPalette(1) // <3>
+        .add(svg, emoji.shape("😀🧬"), 32, 10, 40); // <4>
+----
+<1> the first palette, and text in `currentColor`
+<2> for plain glyphs, and the parts of color glyphs that take the color of the text
+<3> another set of colors, if the font has that many
+<4> where to add it, the shaped text, size, x, baseline
+
+All of it is in link:src/main/java/com/calpano/fontengine/svg/SvgGlyphs.java[`SvgGlyphs`], the only public class.
+
+.Good to know
+* Plain glyphs next to each other become one `path`.
+* A color glyph that occurs again is drawn with `use`.
+* Gradients and others get ids that are free in the drawing.
+  So add the text to a container that is in its drawing already.
+  If several drawings go into one page, give each its own `withIdPrefix`.
+* SVG cannot do all that color fonts can: see "Limits of color in SVG" in xref:../README.adoc#scope[What It Does].
+
+See also xref:../README.adoc#install[how to install it].

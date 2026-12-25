@@ -1,0 +1,38 @@
+= font-engine-j2cl
+:toc:
+:icons: font
+:src: src/main/java/com/calpano/fontengine/j2cl
+
+Checks that font-engine compiles with link:https://github.com/google/j2cl[J2CL] and gives the same in JavaScript as on the JVM, and builds the demo page.
+
+This is a module of xref:../README.adoc[font-engine], but not a library to depend on.
+To use font-engine in JavaScript, compile the other modules with your own code: their jars contain the sources that J2CL needs.
+
+[[build]]
+== Build
+
+The module is built only with the profile `js`.
+It needs node, and downloads J2CL and Closure.
+
+.In the main directory
+[source,console]
+----
+$ mvn -Pjs verify <1>
+$ mvn -Pjs -pl font-engine-j2cl -am package -DskipTests <2>
+$ python3 -m http.server -d font-engine-j2cl/target/demo 8000 <3>
+----
+<1> build and compare
+<2> only build the demo, in `target/demo`
+<3> then open link:http://localhost:8000[]
+
+[[content]]
+== What Is in Here
+
+.Files
+link:{src}/Showcase.java[`Showcase`]:: Shapes and draws in the corners where Java and JavaScript differ.
+link:{src}/Demo.java[`Demo`]:: What the demo page asks of a font.
+link:{src}/entry.js[`entry.js`]:: Publishes both to JavaScript, as `showcase` and `fontengine`.
+link:src/demo[]:: The demo page and its fonts, which are under the SIL Open Font License.
+link:src/test/js/showcase.test.js[`showcase.test.js`]:: Compares the output of JavaScript with that of the JVM, which the Java tests write to `target` before.
+
+The main README says more of xref:../README.adoc#demo[the demo].
