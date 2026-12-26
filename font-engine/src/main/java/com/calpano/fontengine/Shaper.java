@@ -37,7 +37,7 @@ public final class Shaper {
     /** Those that are applied unless they are set to 0. */
     static Set<String> usualFeatures() {
         Set<String> tags = new HashSet<>();
-        for (String list : new String[]{ShapedRun.USUAL, ArabicShaper.FEATURES, HangulShaper.FEATURES, IndicShaper.FEATURES,
+        for (String list : new String[]{Setup.USUAL, ArabicShaper.FEATURES, HangulShaper.FEATURES, IndicShaper.FEATURES,
                 KhmerShaper.FEATURES, MyanmarShaper.FEATURES, UniversalShaper.FEATURES}) {
             for (String tag : list.split(" ")) {
                 tags.add(tag);

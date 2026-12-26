@@ -11,12 +11,6 @@ import java.util.Map;
 final class ShapedRun {
 
     private static final int FRACTION_SLASH = 0x2044;
-    private static final String COMMON = "abvm blwm ccmp locl rlig";
-    private static final String JOINED = "mark mkmk";
-    private static final String HORIZONTAL = "calt clig curs dist liga rclt";
-    private static final String CHOSEN = "frac numr dnom";
-    static final String USUAL = COMMON + ' ' + JOINED + ' ' + HORIZONTAL + ' ' + CHOSEN + " kern rvrn ltra ltrm rtla rtlm rand "
-            + Vertical.FEATURE;
 
     /** Which way the glyphs go. */
     enum Way {
@@ -37,6 +31,8 @@ final class ShapedRun {
     String after = "";
     final Plan plan;
     final ScriptShaper shaper;
+    /** Whether there are signs that span several letters, cut in pieces. */
+    boolean stretched;
     private final Gsub gsub;
     private final String language;
     private final Map<String, Integer> asked;
@@ -58,46 +54,15 @@ final class ShapedRun {
         this.asked = asked;
         leftwards = way == Way.LEFT;
         down = way == Way.DOWN;
-        plan = new Plan(font, script, Languages.tags(language));
-        morx = down && font.gsub() != null ? null : Morx.of(font);
-        ScriptShaper usual = down && (script == Script.ARABIC || script == Script.SYRIAC) ? new ScriptShaper()
-                : ScriptShaper.of(script, plan.gsub.script());
-        shaper = morx == null || usual.getClass() == ScriptShaper.class ? usual : new ScriptShaper.ByFont();
-        plan.enable("rvrn", 0);
-        plan.pause(null);
-        if (leftwards) {
-            plan.enable("rtla", 0);
-            plan.add("rtlm", 0);
-        } else if (!down) {
-            plan.enable("ltra", 0);
-            plan.enable("ltrm", 0);
-        }
-        plan.addAll(CHOSEN, 0);
-        plan.add("rand", Plan.GLOBAL | Plan.RANDOM, 255);
-        shaper.features(plan, script);
-        plan.enableAll(COMMON, 0);
-        plan.enableAll(JOINED, Plan.MANUAL_JOINERS);
-        if (down) {
-            plan.enable(Vertical.FEATURE, Plan.ANYWHERE);
-        } else {
-            plan.enableAll(HORIZONTAL, 0);
-            plan.enable("kern", Plan.FALLBACK);
-        }
-        for (Map.Entry<String, Integer> e : asked.entrySet()) {
-            plan.add(e.getKey(), Plan.GLOBAL, e.getValue());
-        }
-        shaper.override(plan);
-        plan.compile();
+        Setup setup = font.setup(script, way, language, asked);
+        plan = setup.plan;
+        shaper = setup.shaper;
+        morx = setup.morx;
+        positioned = setup.positioned;
+        extended = setup.extended;
+        kern = setup.kern;
+        guessed = setup.guessed;
         gsub = font.gsub() == null ? null : new Gsub(font.gsub(), font.gdef());
-        boolean rules = font.gpos() != null
-                && (shaper.positioningScript() == null || shaper.positioningScript().equals(plan.gpos.script()));
-        boolean apple = Kern.parts(font.table("kerx"), true) != null;
-        boolean instead = apple && (morx != null || font.gsub() == null || !rules);
-        positioned = rules && !instead;
-        boolean kerned = positioned && plan.moves(down ? "vkrn" : "kern");
-        extended = apple && !kerned;
-        kern = extended || kerned || !usual.placesItself() ? null : Kern.parts(font.table("kern"), false);
-        guessed = !positioned && !extended && (kern == null || !Kern.hasCross(kern)) && usual.placesItself();
     }
 
     /** Shapes the part of the text from {@code start} up to before {@code end}. */

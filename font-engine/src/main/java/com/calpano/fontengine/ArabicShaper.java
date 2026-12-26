@@ -40,8 +40,6 @@ final class ArabicShaper extends ScriptShaper {
     /** Marks that go nearer to the letter than others of their class, see UAX #53. */
     private static final String MODIFIERS = "\u0654\u0655\u0658\u06DC\u06E3\u06E7\u06E8\u08CA\u08CB\u08CD\u08CE\u08CF\u08D3\u08F3";
 
-    private boolean stretched;
-
     /** How a character joins others. */
     static int joining(int c, int category) {
         int joining = JOINING.of(c);
@@ -251,14 +249,14 @@ final class ArabicShaper extends ScriptShaper {
         for (Glyph g : run.line) {
             if (g.multiplied) {
                 g.space = -(g.component % 2 == 1 ? REPEATED : FIXED);
-                stretched = true;
+                run.stretched = true;
             }
         }
     }
 
     @Override
     void finish(ShapedRun run) {
-        if (!stretched) {
+        if (!run.stretched) {
             return;
         }
         boolean leftwards = run.leftwards;

@@ -9,8 +9,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.google.common.truth.Truth.assertThat;
 import static com.google.common.truth.Truth.assertWithMessage;
@@ -58,6 +61,28 @@ class ScriptsTest {
             assertWithMessage(line).that(glyphs(shaper(font(f[0]), f).shape(f[2]))).isEqualTo(f[3]);
         }
         assertThat(lines).hasSize(54);
+    }
+
+    /** A font keeps what it knows about a script; no text may change what comes after it, on whatever thread. */
+    @Test
+    void textsWithTheSameFontDoNotChangeEachOther() throws IOException {
+        List<String> lines = expected();
+        Map<String, Font> fonts = new HashMap<>();
+        for (String line : lines) {
+            String name = line.split("\t")[0];
+            if (!fonts.containsKey(name)) {
+                fonts.put(name, font(name));
+            }
+        }
+        IntStream.range(0, 200 * lines.size()).parallel().forEach(i -> {
+            String line = lines.get(i * 31 % lines.size());
+            String[] f = line.split("\t");
+            Shaper shaper = shaper(fonts.get(f[0]), f);
+            if (i % 7 == 0) {
+                shaper.withFeature("none", i).shape(f[2]); // fills what the font keeps with others
+            }
+            assertWithMessage(line).that(glyphs(shaper.shape(f[2]))).isEqualTo(f[3]);
+        });
     }
 
     @Test

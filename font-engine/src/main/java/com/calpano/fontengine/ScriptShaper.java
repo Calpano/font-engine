@@ -2,7 +2,8 @@ package com.calpano.fontengine;
 
 /**
  * What is special about shaping a script. This one is for all scripts about which nothing is, like Latin, Greek, Cyrillic,
- * Georgian, Han, Hiragana and Katakana; others change a part of it.
+ * Georgian, Han, Hiragana and Katakana; others change a part of it. It is shared by all texts of a {@link Setup}: what belongs to
+ * one text has to be in its {@link ShapedRun}.
  * Follows the algorithms of HarfBuzz closely; its license is in {@code licenses/harfbuzz.txt}, see {@code CREDITS.txt}.
  */
 class ScriptShaper {

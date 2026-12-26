@@ -62,6 +62,7 @@ final class IndicShaper extends ScriptShaper {
     private final Script script;
     private final int viramaCharacter;
     private final int rephPlace;
+    /** Its glyph: always the same, as a shaper is only for one font. */
     private int virama;
     private boolean old;
 

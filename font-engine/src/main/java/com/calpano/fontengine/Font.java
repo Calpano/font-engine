@@ -14,6 +14,9 @@ import java.util.TreeMap;
  */
 public final class Font {
 
+    /** How many setups to keep: a text rarely mixes more scripts, and features that change all the time must not fill the memory. */
+    private static final int SETUPS = 16;
+
     private final Tables tables;
     private final List<Axis> axes;
     private final Map<String, Double> axisValues;
@@ -32,6 +35,8 @@ public final class Font {
     private final Gdef gdef;
     private final Layout gsub;
     private final Layout gpos;
+    /** The newest first. The array is replaced, never changed, so that threads can share the font. */
+    private volatile Setup[] setups = {};
 
     private Font(Tables tables, Map<String, Double> values) {
         this.tables = tables;
@@ -360,6 +365,22 @@ public final class Font {
     /** As {@link Shaper#shape}. */
     public GlyphRun shape(String text) {
         return shaper().shape(text);
+    }
+
+    /** What shaping needs to know before it sees the text, made once for as long as it is among the newest. */
+    Setup setup(Script script, ShapedRun.Way way, String language, Map<String, Integer> features) {
+        Setup[] known = setups;
+        for (Setup setup : known) {
+            if (setup.isFor(script, way, language, features)) {
+                return setup;
+            }
+        }
+        Setup setup = new Setup(this, script, way, language, features);
+        Setup[] more = new Setup[Math.min(known.length + 1, SETUPS)];
+        more[0] = setup;
+        System.arraycopy(known, 0, more, 1, more.length - 1);
+        setups = more;
+        return setup;
     }
 
     Metrics metrics() {
