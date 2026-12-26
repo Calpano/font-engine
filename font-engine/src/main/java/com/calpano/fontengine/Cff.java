@@ -1,7 +1,5 @@
 package com.calpano.fontengine;
 
-import com.calpano.vectorshapes.api.Path;
-
 import java.util.HashMap;
 import java.util.Map;
 
@@ -221,7 +219,7 @@ final class Cff implements Outlines {
     Uses uses(int[] of) {
         Uses uses = new Uses(this);
         for (int glyph : of) {
-            Program program = new Program(new Path(), fontOf(glyph));
+            Program program = new Program(new Shape.Pen(), fontOf(glyph));
             program.uses = uses;
             program.run(glyphs.get(glyph), 0);
         }
@@ -229,12 +227,12 @@ final class Cff implements Outlines {
     }
 
     @Override
-    public Path outline(int glyph) {
-        Path path = new Path();
-        Program program = new Program(path, fontOf(glyph));
+    public Shape shape(int glyph) {
+        Shape.Pen pen = new Shape.Pen();
+        Program program = new Program(pen, fontOf(glyph));
         program.run(glyphs.get(glyph), 0);
         program.close();
-        return path;
+        return pen.shape();
     }
 
     @Override
@@ -244,7 +242,7 @@ final class Cff implements Outlines {
 
     /** Runs a charstring of type 2, or that of {@code CFF2}, which has no width, and numbers that vary. */
     private final class Program {
-        private final Path path;
+        private final Shape.Pen pen;
         private final int font;
         private final Index subrs;
         /** Where to note the subroutines, or null. */
@@ -259,8 +257,8 @@ final class Cff implements Outlines {
         private boolean open;
         private boolean widthSeen;
 
-        Program(Path path, int font) {
-            this.path = path;
+        Program(Shape.Pen pen, int font) {
+            this.pen = pen;
             this.font = font;
             subrs = font < local.length ? local[font] : null;
             part = font < local.length ? variationIndex[font] : 0;
@@ -303,7 +301,7 @@ final class Cff implements Outlines {
 
         void close() {
             if (open) {
-                path.close();
+                pen.close();
             }
             open = false;
         }
@@ -319,14 +317,14 @@ final class Cff implements Outlines {
             close();
             x += dx;
             y += dy;
-            path.moveTo(x, y);
+            pen.moveTo(x, y);
             open = true;
         }
 
         private void line(double dx, double dy) {
             x += dx;
             y += dy;
-            path.lineTo(x, y);
+            pen.lineTo(x, y);
         }
 
         private void curve(double dx1, double dy1, double dx2, double dy2, double dx3, double dy3) {
@@ -336,7 +334,7 @@ final class Cff implements Outlines {
             double y2 = y1 + dy2;
             x = x2 + dx3;
             y = y2 + dy3;
-            path.cubicTo(x1, y1, x2, y2, x, y);
+            pen.cubicTo(x1, y1, x2, y2, x, y);
         }
 
         private void need(int count) {

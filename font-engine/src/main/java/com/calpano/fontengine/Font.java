@@ -17,6 +17,10 @@ public final class Font {
     /** How many setups to keep: a text rarely mixes more scripts, and features that change all the time must not fill the memory. */
     private static final int SETUPS = 16;
 
+    /** How many outlines a font keeps: a power of 2, enough for text in most scripts. */
+    private static final int DRAWN = 256;
+    /** Outlines with more numbers are not kept, so that all together need 2 MB at most, and usually below 200 kB. */
+    private static final int LARGE = 1000;
     private final Tables tables;
     private final List<Axis> axes;
     private final Map<String, Double> axisValues;
@@ -37,6 +41,11 @@ public final class Font {
     private final Layout gpos;
     /** The newest first. The array is replaced, never changed, so that threads can share the font. */
     private volatile Setup[] setups = {};
+    /**
+     * Outlines that were drawn, or null before the first. Each glyph has one place, which it shares with others: the last one
+     * stays. Threads that do not see what another has put there draw the glyph again.
+     */
+    private Drawn[] drawn;
 
     private Font(Tables tables, Map<String, Double> values) {
         this.tables = tables;
@@ -115,8 +124,8 @@ public final class Font {
     /** Of fonts that have only pictures, or only glyphs that are empty. */
     private static final class NoOutlines implements Outlines {
         @Override
-        public Path outline(int glyph) {
-            return new Path();
+        public Shape shape(int glyph) {
+            return Shape.EMPTY;
         }
 
         @Override
@@ -316,7 +325,36 @@ public final class Font {
 
     /** The outline of a glyph, to be filled by the rule {@code nonzero}; empty for a space. A new one each time. */
     public Path outline(int glyph) throws IllegalArgumentException {
-        return outlines.outline(glyph);
+        return shape(glyph).path();
+    }
+
+    /** The same outline, kept for the next time. */
+    Shape shape(int glyph) {
+        Drawn[] all = drawn;
+        if (all == null) {
+            all = new Drawn[DRAWN];
+            drawn = all;
+        }
+        Drawn known = all[glyph & DRAWN - 1];
+        if (known != null && known.glyph == glyph) {
+            return known.shape;
+        }
+        Shape shape = outlines.shape(glyph);
+        if (shape.size() <= LARGE) {
+            all[glyph & DRAWN - 1] = new Drawn(glyph, shape);
+        }
+        return shape;
+    }
+
+    /** What a place in {@link #drawn} has: it must be immutable, as threads share it. */
+    private static final class Drawn {
+        final int glyph;
+        final Shape shape;
+
+        Drawn(int glyph, Shape shape) {
+            this.glyph = glyph;
+            this.shape = shape;
+        }
     }
 
     /** How many sets of colors its color glyphs have to choose from; 0 if it has none. */

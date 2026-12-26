@@ -8,7 +8,12 @@ import com.calpano.vectorshapes.api.Path;
 interface Outlines {
 
     /** In units of the font, y upwards; empty if the glyph has none, such as a space. */
-    Path outline(int glyph);
+    Shape shape(int glyph);
+
+    /** The {@link #shape} as a path, a new one each time. */
+    default Path outline(int glyph) {
+        return shape(glyph).path();
+    }
 
     /** The box around a glyph: left, top, right and bottom, rounded; all 0 if there is nothing in it. */
     default int[] box(int glyph) {

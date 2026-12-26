@@ -1,7 +1,5 @@
 package com.calpano.fontengine;
 
-import com.calpano.vectorshapes.api.Path;
-
 /** TrueType outlines: the tables {@code glyf} and {@code loca}, and {@code gvar}, which varies them. */
 final class Glyf implements Outlines {
 
@@ -49,8 +47,8 @@ final class Glyf implements Outlines {
     }
 
     @Override
-    public Path outline(int glyph) {
-        return path(points(glyph, 0));
+    public Shape shape(int glyph) {
+        return shape(points(glyph, 0));
     }
 
     @Override
@@ -298,21 +296,21 @@ final class Glyf implements Outlines {
     }
 
     /** Points off the curve are control points; between two of them, the middle is on the curve. */
-    private static Path path(Points p) {
-        Path path = new Path();
+    private static Shape shape(Points p) {
+        Shape.Pen pen = new Shape.Pen();
         double shift = -p.x[p.size()];
         int first = 0;
         for (int end : p.ends) {
             int n = end - first + 1;
             if (n >= 2) {
-                contour(p, first, n, shift, path);
+                contour(p, first, n, shift, pen);
             }
             first = end + 1;
         }
-        return path;
+        return pen.shape();
     }
 
-    private static void contour(Points p, int first, int n, double shift, Path path) {
+    private static void contour(Points p, int first, int n, double shift, Shape.Pen pen) {
         int start = 0;
         while (start < n && !p.on[first + start]) {
             start++;
@@ -328,7 +326,7 @@ final class Glyf implements Outlines {
             y0 = p.y[first + start];
         }
         boolean allOff = !p.on[first + start];
-        path.moveTo(x0, y0);
+        pen.moveTo(x0, y0);
         boolean control = false;
         double cx = 0;
         double cy = 0;
@@ -339,14 +337,14 @@ final class Glyf implements Outlines {
             double y = p.y[k];
             if (p.on[k]) {
                 if (control) {
-                    path.quadraticTo(cx, cy, x, y);
+                    pen.quadraticTo(cx, cy, x, y);
                 } else {
-                    path.lineTo(x, y);
+                    pen.lineTo(x, y);
                 }
                 control = false;
             } else {
                 if (control) {
-                    path.quadraticTo(cx, cy, (cx + x) / 2, (cy + y) / 2);
+                    pen.quadraticTo(cx, cy, (cx + x) / 2, (cy + y) / 2);
                 }
                 control = true;
                 cx = x;
@@ -354,8 +352,8 @@ final class Glyf implements Outlines {
             }
         }
         if (control) {
-            path.quadraticTo(cx, cy, x0, y0);
+            pen.quadraticTo(cx, cy, x0, y0);
         }
-        path.close();
+        pen.close();
     }
 }

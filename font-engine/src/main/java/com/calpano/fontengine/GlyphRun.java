@@ -45,10 +45,7 @@ public record GlyphRun(Font font, String text, boolean vertical, List<PlacedGlyp
         Path all = new Path();
         List<Affine> places = places(size, x, baseline);
         for (int i = 0; i < places.size(); i++) {
-            Path outline = font.outline(glyphs.get(i).glyph());
-            if (!outline.commands().isEmpty()) {
-                all.append(outline.transformed(places.get(i)));
-            }
+            font.shape(glyphs.get(i).glyph()).addTo(all, places.get(i));
         }
         return all;
     }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,34 @@ class FontTest {
         assertThat(woff.axes()).isEqualTo(ttf.axes());
         for (int glyph = 0; glyph < ttf.glyphCount(); glyph++) {
             assertThat(woff.outline(glyph).commands()).isEqualTo(ttf.outline(glyph).commands());
+        }
+    }
+
+    /** Who changes an outline changes only that one, and a line has the same numbers as its glyphs, moved. */
+    @Test
+    void keptOutlinesStayAsTheyAre() throws IOException {
+        for (String name : List.of("variable.ttf", "postscript.otf", "postscript-variable.otf")) {
+            Font font = font(name);
+            List<List<com.calpano.vectorshapes.api.PathCommand>> fresh = new ArrayList<>();
+            for (int glyph = 0; glyph < font.glyphCount(); glyph++) {
+                fresh.add(font(name).outline(glyph).commands());
+            }
+            for (int round = 0; round < 2; round++) {
+                for (int glyph = 0; glyph < font.glyphCount(); glyph++) {
+                    com.calpano.vectorshapes.api.Path outline = font.outline(glyph);
+                    assertThat(outline.commands()).isEqualTo(fresh.get(glyph));
+                    outline.commands().clear();
+                    outline.moveTo(1, 2);
+                }
+            }
+            GlyphRun run = font.shape("AVATAR mm");
+            com.calpano.vectorshapes.api.Path moved = new com.calpano.vectorshapes.api.Path();
+            for (int i = 0; i < run.glyphs().size(); i++) {
+                moved.append(font.outline(run.glyphs().get(i).glyph()).transformed(run.places(13, 5, 20).get(i)));
+            }
+            assertThat(run.path(13, 5, 20).commands()).isEqualTo(moved.commands());
+            assertThrows(IllegalArgumentException.class, () -> font.outline(font.glyphCount()));
+            assertThrows(IllegalArgumentException.class, () -> font.outline(-1));
         }
     }
 
