@@ -122,7 +122,7 @@ The first aim was to serve the fonts of link:{url-cloudeurope}[cloudeurope.eu]: 
 .What is supported
 Files:: TTF, OTF, TTC, WOFF and WOFF2.
 Outlines:: TrueType (`glyf`) and PostScript (`CFF`, `CFF2`).
-Variable fonts:: all axes, with widths, kerning, marks and replaced glyphs.
+Variable fonts:: all axes, with widths, kerning, marks and replaced glyphs; also axes that depend on each other, by `avar` version 2.
 Shaping:: all lookups of `GSUB` and `GPOS`, by script and language; the old table `kern`; fractions with U+2044; letters composed of marks, or taken apart, as the font needs it; and a place for marks in fonts that have none for them.
 Apple's tables:: `morx`, `mort`, `kerx`, `ankr`, `feat`, `ltag`, `trak`, and `kern` in Apple's form. 
 Many fonts of macOS have their rules only there, such as those for Indian scripts, and Apple Color Emoji, which joins flags, families and skin colors by them.
@@ -138,12 +138,12 @@ Fonts with Apple's tables keep these whole, and so the numbers of their glyphs; 
 * the size of the text for Apple's table `trak`, which sets small letters wider and large ones closer: it is always taken as 12 points, as HarfBuzz does if it is not told
 * in Apple's table `kerx`: marks attached by points of the outline, which HarfBuzz leaves out too unless it is told the size in pixels, and kerning that varies with the axes.
   No font of macOS 26 has either
-* `avar` version 2, which no font of cloudeurope.eu has
 * in vertical text: short numbers upright side by side (_tate-chu-yoko_), and punctuation set closer.
   Both are up to who sets the text: the first with a line of its own, the second with the features `vpal`, `vhal` or `vkrn` of the font
 * conditions for single rules in variable fonts, which are new in `FeatureVariations` 1.1
 * Arabic with two fonts for Windows from the time before Unicode, Simplified and Traditional Arabic
 * collections in WOFF2
+* `.dfont` files, an old format of the Mac that keeps TrueType fonts in the structure of a resource fork
 * hinting, which outlines for SVG do not need
 
 .Left to others
@@ -349,7 +349,7 @@ Of 368 emoji as pictures in `CBDT` none does, and of 84 of Apple Color Emoji one
 .Generators
 link:tools/gen-unicode.py[]:: `UnicodeData`, `ShapingData` and `Script`, from the files of Unicode and the sources of HarfBuzz
 link:tools/gen-brotli.py[]:: `BrotliData`, `BrotliDictionary` and `brotli-dictionary.bin`, from the sources of Google's Brotli
-link:tools/gen-fixtures.py[], link:tools/gen-script-fixtures.py[], link:tools/gen-apple-fixtures.py[]:: the fonts of the unit tests, and what HarfBuzz says of them
+link:tools/gen-fixtures.py[], link:tools/gen-script-fixtures.py[], link:tools/gen-apple-fixtures.py[], link:tools/gen-avar-fixtures.py[]:: the fonts of the unit tests, and what HarfBuzz says of them
 
 [[changes]]
 == Changes

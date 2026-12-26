@@ -46,6 +46,20 @@ class SubsetterTest {
         }
     }
 
+    /** With {@code avar} of version 2, also where nothing is set. */
+    @Test
+    void axesThatDependOnEachOtherStayTheSame() throws IOException {
+        for (String name : List.of("avar2-parametric.ttf", "avar2-plain.ttf", "avar2-postscript.otf")) {
+            Font whole = Font.parse(file(name));
+            String text = name.endsWith("otf") ? "AVA" : "nn";
+            Font smaller = Font.parse(whole.subsetter().withText(text).toBytes());
+            assertThat(smaller.glyphCount()).isLessThan(whole.glyphCount());
+            for (Map<String, Double> axes : List.of(Map.<String, Double>of(), Map.of("wght", 650.0), Map.of("wght", 900.0, "wdth", 60.0, "opsz", 99.0))) {
+                drawsTheSame(whole.withAxes(axes), smaller.withAxes(axes), "en", text);
+            }
+        }
+    }
+
     @Test
     void keepsOtherFeaturesOnlyIfAsked() throws IOException {
         Subsetter subsetter = Font.parse(file("postscript-variable.otf")).subsetter().withText("abc 123");

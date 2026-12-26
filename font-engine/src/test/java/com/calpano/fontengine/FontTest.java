@@ -44,6 +44,40 @@ class FontTest {
         assertThat(lines).isEqualTo(49);
     }
 
+    /** With {@code avar} of version 2: the place on the axes, the glyphs, and how wide their outlines are. */
+    @Test
+    void axesThatDependOnEachOtherAreAsInHarfBuzz() throws IOException {
+        int lines = 0;
+        for (String line : Files.readAllLines(Path.of("src/test/resources/fonts/expected-avar.tsv"))) {
+            if (line.startsWith("#")) {
+                continue;
+            }
+            String[] f = line.split("\t");
+            Map<String, Double> axes = Arrays.stream(f[1].split(",")).filter(a -> !a.isEmpty())
+                    .collect(Collectors.toMap(a -> a.substring(0, 4), a -> Double.parseDouble(a.substring(5))));
+            Font font = font(f[0]).withAxes(axes);
+            double[] at = Variations.normalized(font.axes(), Tables.read(file(f[0]), 0).get("avar"), axes);
+            String place = Arrays.stream(at.length == 0 ? new double[font.axes().size()] : at)
+                    .mapToObj(v -> "" + Math.round(v * 16384)).collect(Collectors.joining(","));
+            assertWithMessage(line).that(place).isEqualTo(f[3]);
+            List<PlacedGlyph> glyphs = font.shaper().withLanguage("en").shape(f[2]).glyphs();
+            assertWithMessage(line).that(glyphs.stream()
+                    .map(g -> g.glyph() + "," + g.cluster() + "," + (int) g.advance() + "," + (int) g.dx() + "," + (int) g.dy())
+                    .collect(Collectors.joining(" "))).isEqualTo(f[4]);
+            String[] sides = f[5].split(" ");
+            for (int i = 0; i < sides.length; i++) {
+                com.calpano.vectorshapes.api.Path outline = font.outline(glyphs.get(i).glyph());
+                if (!outline.commands().isEmpty()) {
+                    String[] side = sides[i].split(",");
+                    assertWithMessage(line).that(outline.bounds().left()).isWithin(0.51).of(Double.parseDouble(side[0]));
+                    assertWithMessage(line).that(outline.bounds().right()).isWithin(0.51).of(Double.parseDouble(side[1]));
+                }
+            }
+            lines++;
+        }
+        assertThat(lines).isEqualTo(32);
+    }
+
     @Test
     void woffIsTheSameFont() throws IOException {
         Font ttf = font("variable.ttf");
@@ -133,7 +167,7 @@ class FontTest {
     void refusesBrokenFonts() throws IOException {
         assertThrows(IllegalArgumentException.class, () -> Font.parse(new byte[0]));
         assertThrows(IllegalArgumentException.class, () -> Font.parse("<html></html>".getBytes()));
-        for (String name : List.of("variable.ttf", "variable.woff", "postscript.otf")) {
+        for (String name : List.of("variable.ttf", "variable.woff", "postscript.otf", "avar2-parametric.ttf", "avar2-plain.ttf", "avar2-postscript.otf")) {
             byte[] good = file(name);
             java.util.Random random = new java.util.Random(1);
             for (int i = 0; i < 1500; i++) {

@@ -41,8 +41,9 @@ final class Variations {
             result[i] = steps(v < 0 ? low == 0 ? 0 : v / low : high == 0 ? 0 : v / high, 65536);
         }
         if (avar != null) {
-            if (avar.u16(0) != 1) {
-                throw new IllegalArgumentException("font has a table 'avar' of version 2, which is not supported");
+            int version = avar.u16(0);
+            if (version != 1 && version != 2) {
+                throw new IllegalArgumentException("font has a table 'avar' of version " + version + ", which is not supported");
             }
             int at = 8;
             int n = Math.min(result.length, avar.u16(6));
@@ -51,12 +52,39 @@ final class Variations {
                 result[i] = steps(mapped(avar, at + 2, pairs, result[i]), 65536);
                 at += 2 + 4 * pairs;
             }
+            if (version == 2) {
+                for (int i = n; i < avar.u16(6); i++) {
+                    at += 2 + 4 * avar.u16(at);
+                }
+                move(result, avar.ref32(at), avar.ref32(at + 4));
+            }
         }
         for (int i = 0; i < result.length; i++) {
             result[i] = steps(result[i], 16384);
             varies |= result[i] != 0;
         }
         return varies ? result : NONE;
+    }
+
+    /**
+     * What version 2 of {@code avar} adds: each axis is moved by where all of them are, before any of them is moved.
+     *
+     * @param map   which change is for which axis, or null if they are in the order of the axes
+     * @param store the changes, or null if there are none
+     */
+    private static void move(double[] at, Bytes map, Bytes store) {
+        if (store == null) {
+            return;
+        }
+        double[] from = new double[at.length];
+        for (int i = 0; i < at.length; i++) {
+            from[i] = steps(at[i], 16384);
+        }
+        VariationStore changes = new VariationStore(store, from);
+        for (int i = 0; i < at.length; i++) {
+            double moved = at[i] + steps(changes.mapped(map, i) / 16384, 65536);
+            at[i] = Math.max(-1, Math.min(1, moved));
+        }
     }
 
     private static double steps(double v, int perUnit) {

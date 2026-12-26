@@ -2,6 +2,11 @@
 
 All notable changes to font-engine.
 
+== Unreleased
+
+=== Added
+* Variable fonts whose axes depend on each other, by the table `avar` of version 2. They were refused before.
+
 == 0.1.0 (2026-12-22)
 
 === Added
