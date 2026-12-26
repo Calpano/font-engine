@@ -78,6 +78,7 @@
       <id>js</id>
       <modules>
         <module>font-engine-j2cl</module>
+        <module>font-engine-check</module>
       </modules>
     </profile>
   </profiles>

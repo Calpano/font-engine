@@ -1,0 +1,23 @@
+= font-engine-check
+:icons: font
+:src: src/main/java/com/calpano/fontengine/check
+
+Checks in the browser whether a font has the characters that languages need, for the page "Check a font" of link:https://cloudeurope.eu[cloudeurope.eu].
+
+This is a module of xref:../README.adoc[font-engine], built only with the profile `js`, like xref:../font-engine-j2cl/README.adoc[font-engine-j2cl].
+It has its own script, without shaping and the demo, because the plugin makes one script of each module.
+
+.Files
+link:{src}/LanguageCheck.java[`LanguageCheck`]:: The rules of `pipeline/qualify.py` of cloudeurope.eu: `cmap` has all characters of a language, except optional ones.
+The characters come from the caller, so they are kept only there.
+link:{src}/entry.js[`entry.js`]:: Publishes it to JavaScript as `fontcheck`.
+link:src/test/js/check.test.js[`check.test.js`]:: Compares the reports of JavaScript with those of the JVM.
+
+.Build and test
+[source,console]
+----
+$ mvn -Pjs -pl font-engine-check -am verify <1>
+----
+<1> writes `target/js/font-check.js`; `make font-check` in cloudeurope.eu copies it from there
+
+WOFF2 needs `brotli-dictionary.bin` too, see xref:../README.adoc#size[the main README].

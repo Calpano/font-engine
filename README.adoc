@@ -235,6 +235,8 @@ xref:font-engine-woff2/README.adoc[font-engine-woff2]:: WOFF2, apart because Bro
 JavaScript can load that on its own, see <<size>>.
 xref:font-engine-j2cl/README.adoc[font-engine-j2cl]:: Checks the J2CL build, and builds the <<demo>>.
 Built only with `-Pjs`.
+xref:font-engine-check/README.adoc[font-engine-check]:: Checks in the browser whether a font has the characters of given languages, for link:{url-cloudeurope}[cloudeurope.eu].
+Also built only with `-Pjs`.
 
 .Build
 [source,console]
