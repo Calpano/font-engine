@@ -54,14 +54,15 @@ abstract class Rules {
             if (lookup == null) {
                 continue;
             }
+            Starts starts = lookup.starts(line.size());
             if (isBackwards(lookup.type())) {
                 for (at = line.size() - 1; at >= 0; at--) {
-                    applyHere();
+                    applyHere(starts);
                 }
             } else {
                 at = 0;
                 while (at < line.size()) {
-                    if (!applyHere()) {
+                    if (!applyHere(starts)) {
                         at++;
                     }
                 }
@@ -69,17 +70,21 @@ abstract class Rules {
         }
     }
 
-    private boolean applyHere() {
+    /** @param starts of the lookup, or null */
+    private boolean applyHere(Starts starts) {
         Glyph g = line.get(at);
-        return (g.mask & step.mask) != 0 && counts(g, lookup.flags()) && applyParts();
+        return (starts == null || starts.may(g.id)) && (g.mask & step.mask) != 0 && counts(g, lookup.flags()) && applyParts();
     }
 
     private boolean applyParts() {
         if (--effort < 0) {
             return false;
         }
-        for (Bytes part : lookup.parts()) {
-            if (apply(lookup.type(), part)) {
+        List<Bytes> parts = lookup.parts();
+        Starts starts = lookup.starts(1);
+        int glyph = here();
+        for (int i = 0; i < parts.size(); i++) {
+            if ((starts == null || starts.may(i, glyph)) && apply(lookup.type(), parts.get(i))) {
                 return true;
             }
         }

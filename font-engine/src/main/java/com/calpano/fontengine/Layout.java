@@ -18,7 +18,54 @@ final class Layout {
     private final int extension;
 
     /** One rule: the parts of which the first that fits is applied. */
-    record Lookup(int type, int flags, int markSet, List<Bytes> parts) {
+    static final class Lookup {
+
+        /** For how many glyphs a rule is tried before it is worth to prepare {@link Starts}. */
+        private static final int OFTEN = 100;
+
+        private final int type;
+        private final int flags;
+        private final int markSet;
+        private final List<Bytes> parts;
+        private final int chained;
+        /** Threads may count wrong, or prepare the same twice: neither changes a result. */
+        private int tried;
+        private Starts starts;
+
+        /** @param chained the type of lookup for rules with a look around */
+        Lookup(int type, int flags, int markSet, List<Bytes> parts, int chained) {
+            this.type = type;
+            this.flags = flags;
+            this.markSet = markSet;
+            this.parts = parts;
+            this.chained = chained;
+        }
+
+        int type() {
+            return type;
+        }
+
+        int flags() {
+            return flags;
+        }
+
+        int markSet() {
+            return markSet;
+        }
+
+        List<Bytes> parts() {
+            return parts;
+        }
+
+        /** With which glyphs it can start, or null as long as it is rarely used; to be asked once for a line. */
+        Starts starts(int glyphs) {
+            Starts known = starts;
+            if (known == null && (tried += glyphs) > OFTEN) {
+                known = new Starts(type, chained, parts);
+                starts = known;
+            }
+            return known;
+        }
     }
 
     /**
@@ -86,7 +133,7 @@ final class Layout {
                 }
                 parts.add(part);
             }
-            read[index] = new Lookup(type, flags, (flags & 0x10) != 0 ? in.u16(6 + 2 * n) : -1, parts);
+            read[index] = new Lookup(type, flags, (flags & 0x10) != 0 ? in.u16(6 + 2 * n) : -1, parts, extension - 1);
         }
         return read[index];
     }

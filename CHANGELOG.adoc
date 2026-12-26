@@ -10,6 +10,7 @@ All notable changes to font-engine.
 
 === Changed
 * Faster shaping of short texts, as a `Font` keeps which rules are for a script, language and features: single words need 50 to 60 % less time on the JVM, and 64 to 79 % less in JavaScript.
+* Faster shaping with a font that is used for more than a few words, as rules that cannot apply to a glyph are skipped: lines of text need 27 to 61 % less time on the JVM, and 20 to 52 % less in JavaScript. With a font for code that has many ligatures it is over 90 % less on both.
 
 == 0.1.0 (2026-12-22)
 

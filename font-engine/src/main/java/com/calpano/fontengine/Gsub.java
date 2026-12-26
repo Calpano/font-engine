@@ -166,7 +166,7 @@ final class Gsub extends Rules {
     /** Makes ligatures that are not from the font's own rules: by the first glyph, all glyphs and at the end the ligature. */
     void join(List<Glyph> glyphs, Map<Integer, List<int[]>> ligatures, boolean passesMarks, int mask) {
         line = glyphs;
-        lookup = new Layout.Lookup(4, passesMarks ? Glyph.MARK : 0, -1, List.of());
+        lookup = new Layout.Lookup(4, passesMarks ? Glyph.MARK : 0, -1, List.of(), 6);
         step = new Plan.Step(0, mask, 0);
         for (at = 0; at < line.size(); at++) {
             Glyph first = line.get(at);
