@@ -165,60 +165,109 @@ Fonts with Apple's tables keep these whole, and so the numbers of their glyphs; 
 [[compare]]
 == Compared with Other Font Engines
 
-As of 2026-12-21, mostly by the documentation and the source code of their development versions.
+As of 2026-12-21, and 2026-12-26 for HarfRust, Allsorts, FOP and iText, mostly by the documentation and the source code of their development versions.
 Of Java2D, only which files it opens was tried, with JDK 25; the rest is general knowledge.
+pdfCalligraph is not open source, so what it adds to iText is by its documentation.
 Corrections are welcome.
-"Partly" is explained below the table.
+"Partly" and "with" are explained below the tables.
 
+.In any language
 [cols="2,2,2,2,2,2,2",options="header"]
 |===
 |
 |font-engine
 |link:{url-harfbuzz}[HarfBuzz] 15
+|link:https://github.com/harfbuzz/harfrust[HarfRust] 0.16
+|link:https://github.com/yeslogic/allsorts[Allsorts] 0.17
 |link:https://github.com/foliojs/fontkit[fontkit] 3.1
 |link:https://github.com/opentypejs/opentype.js[opentype.js] 2.0
-|link:https://pdfbox.apache.org[FontBox] 4.0
-|Java2D
 
-|Language |Java |{cpp} |JavaScript |JavaScript |Java |Java and native
-|On the JVM |yes |by bindings |no |no |yes |yes
-|In the browser |yes, by J2CL |yes, as WebAssembly |yes |yes |no |no
-|License |MIT |Old MIT |MIT |MIT |Apache 2.0 |GPL 2 with Classpath Exception
+|Language |Java |{cpp} |Rust |Rust |JavaScript |JavaScript
+|On the JVM |yes |by bindings |by its C API |no |no |no
+|In the browser |yes, by J2CL |yes, as WebAssembly |yes, as WebAssembly |yes, as WebAssembly |yes |yes
+|License |MIT |Old MIT |MIT |Apache 2.0 |MIT |MIT
 
 |TTF, OTF |yes |yes |yes |yes |yes |yes
-|WOFF |yes |partly |yes |yes |no |no
-|WOFF2 |yes |partly |yes |partly |no |no
-|TrueType and CFF outlines |yes |yes |yes |yes |yes |yes
-|CFF2 outlines |yes |yes |yes |yes |no |not checked
-|Variable fonts |yes |yes |yes |yes |no |default only
+|WOFF |yes |partly |no |yes |yes |yes
+|WOFF2 |yes |partly |no |yes |yes |partly
+|TrueType and CFF outlines |yes |yes |with Skrifa |yes |yes |yes
+|CFF2 outlines |yes |yes |with Skrifa |yes |yes |yes
+|Variable fonts |yes |yes |yes |partly |yes |yes
 
-|Ligatures and other `GSUB` |yes |yes |yes |partly |partly |yes
-|Kerning by `GPOS` |yes |yes |yes |yes |no |yes
-|Marks placed by `GPOS` |yes |yes |yes |no |no |yes
-|Latin, Greek, Cyrillic |yes |yes |yes |partly |partly |yes
-|Arabic, Hebrew |yes |yes |yes |partly |no |yes
-|Indic and other complex scripts |yes |yes |yes |partly |partly |yes
+|Ligatures and other `GSUB` |yes |yes |yes |yes |yes |partly
+|Kerning by `GPOS` |yes |yes |yes |yes |yes |yes
+|Marks placed by `GPOS` |yes |yes |yes |yes |yes |no
+|Latin, Greek, Cyrillic |yes |yes |yes |partly |yes |partly
+|Arabic, Hebrew |yes |yes |yes |yes |yes |partly
+|Indic and other complex scripts |yes |yes |yes |partly |yes |partly
 
-|Color fonts |yes |yes |partly |yes |no |not checked
-|Hinting |no |no |no |yes |yes |yes
-|Subsetting |yes |yes |yes |no |yes |no
+|Color fonts |yes |yes |with Skrifa |yes |partly |yes
+|Hinting |no |no |with Skrifa |no |no |yes
+|Subsetting |yes |yes |with Skera |yes |yes |no
+|===
+
+.For the JVM
+[cols="2,2,2,2,2,2",options="header"]
+|===
+|
+|font-engine
+|link:https://pdfbox.apache.org[FontBox] 4.0
+|link:https://xmlgraphics.apache.org/fop/[Apache FOP] 2.12
+|link:https://itextpdf.com/products/pdfcalligraph[iText with pdfCalligraph] 9
+|Java2D
+
+|Language |Java |Java |Java |Java |Java and native
+|In the browser |yes, by J2CL |no |no |no |no
+|License |MIT |Apache 2.0 |Apache 2.0 |AGPL or commercial; pdfCalligraph only commercial |GPL 2 with Classpath Exception
+
+|TTF, OTF |yes |yes |yes |yes |yes
+|WOFF |yes |no |no |yes |no
+|WOFF2 |yes |no |no |yes |no
+|TrueType and CFF outlines |yes |yes |partly |partly |yes
+|CFF2 outlines |yes |no |no |no |not checked
+|Variable fonts |yes |no |no |no |default only
+
+|Ligatures and other `GSUB` |yes |partly |partly |yes |yes
+|Kerning by `GPOS` |yes |no |yes |yes |yes
+|Marks placed by `GPOS` |yes |no |yes |yes |yes
+|Latin, Greek, Cyrillic |yes |partly |partly |yes |yes
+|Arabic, Hebrew |yes |no |yes |yes |yes
+|Indic and other complex scripts |yes |partly |partly |partly |yes
+
+|Color fonts |yes |no |partly |no |not checked
+|Hinting |no |yes |no |no |yes
+|Subsetting |yes |yes |yes |yes |no
 |===
 
 .Partly
 * HarfBuzz reads WOFF and WOFF2 only through FreeType, if that is built in.
+* HarfRust is only the shaping of HarfBuzz.
+  Outlines, hinting, and color glyphs except those that are SVG come from link:https://github.com/googlefonts/fontations/tree/main/skrifa[Skrifa], and smaller fonts from link:https://github.com/googlefonts/fontations/tree/main/skera[Skera], both of the same family.
+* Allsorts does not compose letters and marks, or take them apart, by Unicode.
+  Of the complex scripts, it has rules for those of India, Sinhala, Khmer, Myanmar, Thai, Lao, Tibetan, Mongolian and Syriac, but not for others such as Javanese or Balinese.
+  In variable fonts, widths change only once it has made a font for one place on the axes, and `avar` version 2 is refused.
 * opentype.js needs another library to unpack WOFF2.
   By default it applies ligatures, but few other features; it has shaping for Arabic and Thai, but none for Hebrew or Indic scripts.
+* fontkit draws color glyphs of the tables `sbix` and `COLR`, the latter in version 0.
 * FontBox applies `ccmp`, `liga` and `clig` to Latin, and has rules for Bengali, Devanagari, Gujarati and Tamil.
   Its kerning is that of the table `kern`.
-* fontkit draws color glyphs of the tables `sbix` and `COLR`, the latter in version 0.
+* FOP and iText put fonts into documents, and do not give their outlines.
+* FOP applies `ccmp`, `liga` and `locl` to Latin, and has rules for Bengali, Devanagari, Gujarati, Gurmukhi, Tamil, Khmer and Thai.
+  Its color glyphs are those that are SVG.
+* pdfCalligraph has the scripts of India, Sinhala, Khmer, Myanmar, Thai and Tibetan.
+  Without it, iText applies neither these rules nor kerning, and logs a warning.
 
 .Which one to take
 font-engine:: One result on the JVM and in the browser, in all scripts, as outlines, without native code.
 HarfBuzz:: Speed.
 It is the reference that font-engine is tested against.
+HarfRust:: Rust, with the results of HarfBuzz.
+Allsorts:: Rust, with files, shaping and smaller fonts in one library.
 fontkit:: JavaScript only.
 opentype.js:: JavaScript only, to edit and write fonts too.
 FontBox:: PDF files, and fonts inside them.
+FOP:: Documents from XSL-FO, as PDF and other formats.
+iText:: PDF files, also with complex scripts if pdfCalligraph is paid for.
 Java2D:: Text on the screen or in images, on the JVM only.
 
 [[modules]]
