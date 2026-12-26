@@ -286,6 +286,8 @@ xref:font-engine-j2cl/README.adoc[font-engine-j2cl]:: Checks the J2CL build, and
 Built only with `-Pjs`.
 xref:font-engine-check/README.adoc[font-engine-check]:: Checks in the browser whether a font has the characters of given languages, for link:{url-cloudeurope}[cloudeurope.eu].
 Also built only with `-Pjs`.
+xref:font-engine-bench/README.adoc[font-engine-bench]:: Measures the speed, on the JVM and in JavaScript, with link:tools/bench.py[].
+Built only with `-Pbench`.
 
 .Build
 [source,console]

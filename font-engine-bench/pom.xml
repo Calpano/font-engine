@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.calpano.fontengine</groupId>
+    <artifactId>font-engine-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>font-engine-bench</artifactId>
+
+  <dependencies>
+    <!-- reads the fonts -->
+    <dependency>
+      <groupId>com.calpano.fontengine</groupId>
+      <artifactId>font-engine-woff2</artifactId>
+    </dependency>
+    <!-- gives the workload a name that entry.js can require -->
+    <dependency>
+      <groupId>com.google.jsinterop</groupId>
+      <artifactId>jsinterop-annotations</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.treblereel.j2cl.plugin</groupId>
+        <artifactId>j2cl-maven-plugin</artifactId>
+        <version>${j2cl-maven-plugin.version}</version>
+        <executions>
+          <execution>
+            <id>js</id>
+            <phase>process-classes</phase>
+            <goals><goal>build</goal></goals>
+            <configuration>
+              <compilationLevel>ADVANCED_OPTIMIZATIONS</compilationLevel>
+              <languageOut>ECMASCRIPT_2020</languageOut>
+              <webappDirectory>${project.build.directory}/js</webappDirectory>
+              <initialScriptFilename>workload.js</initialScriptFilename>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

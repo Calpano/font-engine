@@ -81,6 +81,13 @@
         <module>font-engine-check</module>
       </modules>
     </profile>
+    <!-- What tools/bench.py measures, on the JVM and in JavaScript. -->
+    <profile>
+      <id>bench</id>
+      <modules>
+        <module>font-engine-bench</module>
+      </modules>
+    </profile>
   </profiles>
 
   <dependencyManagement>

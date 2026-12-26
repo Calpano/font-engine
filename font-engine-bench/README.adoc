@@ -1,0 +1,27 @@
+= font-engine-bench
+:icons: font
+
+The work by which the speed of font-engine is measured, on the JVM and in JavaScript.
+
+This is a module of xref:../README.adoc[font-engine], built only with the profile `bench`, and not published.
+
+.Files
+link:src/main/java/com/calpano/fontengine/bench/Workload.java[`Workload`]:: The cases: shaping a line, single words, the first word with a new font, and outlines, with whole fonts and those of the tests.
+link:src/test/java/com/calpano/fontengine/bench/Bench.java[`Bench`], link:src/test/js/bench.js[`bench.js`]:: Measure it in one process, both in the same way.
+link:../tools/bench.py[`tools/bench.py`]:: Starts these processes, and compares two builds.
+
+.Compare a change with what was before
+[source,console]
+----
+$ tools/bench.py build before <1>
+$ tools/bench.py build after <2>
+$ tools/bench.py run before after <3>
+----
+<1> keeps the current source, compiled, in `target/bench`
+<2> after the change
+<3> about 13 minutes: more than one of measured work for each build and platform; leave the computer alone meanwhile
+
+* The builds take turns, each in fresh processes, so that a change of the machine's speed meets both.
+* The case `control` does not use font-engine.
+  Where it differs, the machine did.
+* All processes have to get the same results, on both platforms and with both builds.
